@@ -27,6 +27,8 @@ ureq = { version = "2.10", features = ["json"] }
 base64 = "0.22"
 sha1 = "0.10"
 zip = { version = "2.2.0", default-features = false, features = ["deflate"] }
+flate2 = "1"
+tar = "0.4"
 symphonia = { version = "0.5", default-features = false, features = ["wav", "pcm", "mp3", "ogg", "vorbis"] }
 
 [target.'cfg(windows)'.dependencies]
@@ -61,6 +63,9 @@ windows = { version = "0.58", features = [
     "Win32_NetworkManagement_Ndis",
     "Win32_Networking_WinSock",
 ] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+v4l = "0.14"
 
 [profile.release]
 opt-level = 3

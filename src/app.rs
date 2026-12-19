@@ -2336,7 +2336,10 @@ impl App {
                 if let Err(e) = crate::vcam::prepare_folder(&d) {
                     self.toast(format!("{e:#}"));
                 }
+                #[cfg(windows)]
                 let _ = std::process::Command::new("explorer").arg(&d).spawn();
+                #[cfg(target_os = "linux")]
+                let _ = std::process::Command::new("xdg-open").arg(&d).spawn();
             }
             Action::SetMaskRes(size, max) => {
                 self.settings.mask_atlas = size;
@@ -2409,7 +2412,10 @@ impl App {
                 }
             }
             Action::OpenDataFolder => {
+                #[cfg(windows)]
                 let _ = std::process::Command::new("explorer").arg(&self.paths.data).spawn();
+                #[cfg(target_os = "linux")]
+                let _ = std::process::Command::new("xdg-open").arg(&self.paths.data).spawn();
             }
             Action::NewInstance => {
                 if let Ok(exe) = std::env::current_exe() {
