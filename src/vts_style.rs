@@ -189,6 +189,7 @@ pub fn field_row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)
     });
 }
 
+
 /// "Status: ●" with the text on the next line, as in the VTS connection cards.
 pub fn status(ui: &mut egui::Ui, color: Color32, text: &str) {
     ui.horizontal(|ui| {

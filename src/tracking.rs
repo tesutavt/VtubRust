@@ -719,8 +719,26 @@ impl Tracker {
                 }
                 Ok(())
             };
-            if let Err(e) = run() {
-                *error.lock().unwrap() = Some(format!("{e:#}"));
+            // Cameras fail for a moment when another program lets go of them, on USB hiccups and
+            // after sleep: reopen a few times before giving up.
+            let mut tries = 0;
+            loop {
+                let before = packets.load(Ordering::Relaxed);
+                let Err(e) = run() else { break };
+                if packets.load(Ordering::Relaxed) > before + 30 {
+                    tries = 0;
+                }
+                tries += 1;
+                if tries > 3 {
+                    *error.lock().unwrap() = Some(format!("{e:#}"));
+                    break;
+                }
+                for _ in 0..7 * tries {
+                    if stop.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
             }
         })?);
         Ok(t)

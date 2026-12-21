@@ -1,4 +1,10 @@
-## VtubRust 0.5.0: works without VTube Studio
+## VtubRust 0.5.1: palette fix and stability updates
+
+### Fixed
+- ArtMesh multiply/screen recoloring now uses the visual HSV/RGB color popup with live model
+  preview, matching the VTube Studio workflow more closely.
+- Recovered and preserved the work-in-progress fixes for tracker fallback, Twitch, settings
+  recovery, networking and VTube Studio import.
 
 ### 🚪 Leaving VTube Studio
 - New card **Settings → General → "Working without VTube Studio"** shows what rigrs still takes

@@ -97,6 +97,8 @@ impl ApplicationHandler for Runner {
             Ok(a) => self.app = Some(a),
             Err(e) => {
                 eprintln!("startup failed: {e:#}");
+                // The release build has no console: without a window the app would just vanish.
+                rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("rigrs").set_description(format!("{e:#}")).show();
                 el.exit();
             }
         }

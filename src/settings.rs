@@ -466,12 +466,19 @@ impl Paths {
 impl Settings {
     pub fn load(path: &Path) -> Settings {
         match crate::formats::read_json::<Settings>(path) {
-            Ok(s) => s,
+            Ok(s) => {
+                let _ = std::fs::copy(path, path.with_extension("last_good.json"));
+                s
+            }
             Err(e) => {
-                if path.exists() {
-                    eprintln!("settings: {e:#} — using defaults");
+                if !path.exists() {
+                    return Settings::default();
                 }
-                Settings::default()
+                // The next save would overwrite the unreadable file: keep it, and go back to the
+                // settings of the last good start.
+                eprintln!("settings: {e:#}");
+                let _ = std::fs::copy(path, path.with_extension("broken.json"));
+                crate::formats::read_json::<Settings>(&path.with_extension("last_good.json")).unwrap_or_default()
             }
         }
     }
@@ -479,7 +486,13 @@ impl Settings {
     pub fn save(&self, path: &Path) {
         if let Ok(s) = serde_json::to_vec_pretty(self) {
             let tmp = path.with_extension("tmp");
-            if std::fs::write(&tmp, s).is_ok() {
+            // Flushed before the rename, or a power cut could leave an empty settings file.
+            let write = || -> std::io::Result<()> {
+                let mut f = std::fs::File::create(&tmp)?;
+                std::io::Write::write_all(&mut f, &s)?;
+                f.sync_all()
+            };
+            if write().is_ok() {
                 let _ = std::fs::rename(&tmp, path);
             }
         }
@@ -491,5 +504,23 @@ impl Settings {
         }
         let p = Path::new(&self.vts_dir).join("VTube Studio_Data").join("StreamingAssets");
         p.is_dir().then_some(p)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn broken_settings_fall_back_to_the_last_good_ones() {
+        let dir = std::env::temp_dir().join(format!("rigrs-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("settings.json");
+        Settings { cam_fps: 47, ..Default::default() }.save(&p);
+        assert_eq!(Settings::load(&p).cam_fps, 47);
+        std::fs::write(&p, b"{ broken").unwrap();
+        assert_eq!(Settings::load(&p).cam_fps, 47);
+        assert!(dir.join("settings.broken.json").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

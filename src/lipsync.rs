@@ -211,7 +211,7 @@ fn formants(power: &[f32], rate: f32) -> (f32, f32) {
     let sm: Vec<f32> = (0..power.len()).map(|k| (k.saturating_sub(3)..(k + 4).min(power.len())).map(|j| power[j]).sum::<f32>()).collect();
     let peak = |a: f32, b: f32| {
         let (a, b) = (k_of(a), k_of(b).min(sm.len().saturating_sub(1)));
-        (a..=b).max_by(|x, y| sm[*x].partial_cmp(&sm[*y]).unwrap()).map(hz).unwrap_or(0.0)
+        (a..=b).max_by(|x, y| sm[*x].total_cmp(&sm[*y])).map(hz).unwrap_or(0.0)
     };
     let f1 = peak(250.0, 1000.0);
     let f2 = peak((f1 + 300.0).max(700.0), 3000.0);

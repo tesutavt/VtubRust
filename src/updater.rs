@@ -66,7 +66,11 @@ fn fetch_latest() -> Result<Release> {
         .get(&format!("https://api.github.com/repos/{REPO}/releases/latest"))
         .set("Accept", "application/vnd.github+json")
         .call()
-        .context("GitHub недоступен")?
+        .map_err(|e| match e {
+            ureq::Error::Status(404, _) => anyhow!("на GitHub не найдены релизы {REPO} (репозиторий закрыт или переименован)"),
+            ureq::Error::Status(403 | 429, _) => anyhow!("GitHub временно ограничил число запросов — попробуйте через час"),
+            e => anyhow!("GitHub недоступен: {e}"),
+        })?
         .into_json()?;
     let tag = v["tag_name"].as_str().ok_or_else(|| anyhow!("нет tag_name"))?.to_string();
     let version = parse_version(&tag).ok_or_else(|| anyhow!("непонятная версия {tag}"))?;
@@ -217,7 +221,8 @@ pub fn cleanup_old() {
             if let Ok(rd) = std::fs::read_dir(&dir) {
                 for e in rd.flatten() {
                     let p = e.path();
-                    if p.extension().map(|x| x == "old").unwrap_or(false) && std::fs::remove_file(&p).is_err() {
+                    // Only what an update left: `name.old` next to its replacement `name`.
+                    if p.extension().map(|x| x == "old").unwrap_or(false) && p.with_extension("").is_file() && std::fs::remove_file(&p).is_err() {
                         left += 1;
                     }
                 }

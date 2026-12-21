@@ -32,6 +32,9 @@ pub struct VtsState {
     pub draft: Option<ArtMeshDetails>,
     pub filter: String,
     pub eye: Option<String>,
+    pub selected_mesh: Option<String>,
+    pub color_picker: Option<u8>,
+    pub palette_restore_visible: bool,
     pub group: usize,
     pub group_name: String,
 }
@@ -419,6 +422,14 @@ fn customize_menu(app: &mut App, ctx: &Context) {
     if let Some(k) = pick {
         app.ui_vts.draft = app.artmesh_details().or(Some(ArtMeshDetails::default()));
         app.ui_vts.filter.clear();
+        app.ui_vts.selected_mesh = None;
+        app.ui_vts.eye = None;
+        app.ui_vts.color_picker = None;
+        if k == 5 {
+            app.ui_vts.palette_restore_visible = app.ui.visible;
+            app.ui.settings_open = false;
+            app.ui.visible = false;
+        }
         app.ui_vts.dlg = Some(match k {
             0 => Dlg::Meshes(4),
             1 => Dlg::SoundTriggers,
@@ -433,17 +444,259 @@ fn customize_menu(app: &mut App, ctx: &Context) {
     }
 }
 
+fn artmesh_color_panel(app: &mut App, ctx: &Context, key: &str, ids: Vec<String>) {
+    if !app.ui_vts.palette_restore_visible {
+        app.ui_vts.palette_restore_visible = app.ui.visible;
+    }
+    app.ui.settings_open = false;
+    app.ui.visible = false;
+    let mut d = app.ui_vts.draft.take().unwrap_or_default();
+    let mut ok = false;
+    let mut cancel = false;
+
+    let mut selected = app.ui_vts.selected_mesh.clone();
+    if selected.is_none() {
+        selected = app.ui_vts.eye.clone();
+    }
+
+    egui::Area::new(egui::Id::new("artmesh-color-panel"))
+        .order(egui::Order::Tooltip)
+        .anchor(Align2::RIGHT_TOP, [-12.0, 12.0])
+        .show(ctx, |ui| {
+            egui::Frame::none()
+                .fill(Color32::WHITE)
+                .rounding(8.0)
+                .inner_margin(egui::Margin::same(12.0))
+                .shadow(egui::Shadow {
+                    offset: Vec2::new(0.0, 3.0),
+                    blur: 12.0,
+                    spread: 1.0,
+                    color: Color32::from_black_alpha(55),
+                })
+                .show(ui, |ui| {
+                    ui.set_width(380.0);
+
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(tr("Цвета сеток ArtMesh")).size(18.0).strong());
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.add(egui::Button::new(RichText::new("✖").size(18.0).color(Color32::from_rgb(236, 90, 110))).frame(false)).clicked() {
+                                cancel = true;
+                            }
+                        });
+                    });
+                    ui.label(RichText::new(tr("Нажмите на mesh в модели или выберите его в списке")).size(13.0).weak());
+
+                    ui.add_space(6.0);
+                    ui.add(egui::TextEdit::singleline(&mut app.ui_vts.filter)
+                        .hint_text(tr("Фильтр"))
+                        .desired_width(356.0));
+
+                    if let Some(id) = selected.as_ref() {
+                        egui::Frame::none()
+                            .fill(Color32::from_rgb(246, 248, 252))
+                            .rounding(6.0)
+                            .inner_margin(egui::Margin::same(10.0))
+                            .show(ui, |ui| {
+                                ui.set_width(356.0);
+                                ui.label(RichText::new(id).size(16.0).strong());
+                                ui.horizontal(|ui| {
+                                    ui.label(RichText::new(tr("Умножение")).size(14.0));
+                                    let (m, s) = d.colors(id).unwrap_or(([1.0; 4], [0.0, 0.0, 0.0, 1.0]));
+                                    let mc = Color32::from_rgba_unmultiplied(
+                                        (m[0] * 255.0).round() as u8,
+                                        (m[1] * 255.0).round() as u8,
+                                        (m[2] * 255.0).round() as u8,
+                                        (m[3] * 255.0).round() as u8,
+                                    );
+                                    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
+                                    egui::widgets::color_picker::show_color_at(ui.painter(), mc, rect);
+                                    if resp.clicked() {
+                                        app.ui_vts.color_picker = Some(0);
+                                    }
+                                    ui.add_space(10.0);
+                                    ui.label(RichText::new(tr("Осветление")).size(14.0));
+                                    let sc = Color32::from_rgb(
+                                        (s[0] * 255.0).round() as u8,
+                                        (s[1] * 255.0).round() as u8,
+                                        (s[2] * 255.0).round() as u8,
+                                    );
+                                    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
+                                    egui::widgets::color_picker::show_color_at(ui.painter(), sc, rect);
+                                    if resp.clicked() {
+                                        app.ui_vts.color_picker = Some(1);
+                                    }
+                                });
+                            });
+                    }
+
+                    ui.add_space(6.0);
+                    let f = app.ui_vts.filter.to_lowercase();
+                    let h = (ctx.screen_rect().height() - 260.0).clamp(220.0, 620.0);
+                    egui::ScrollArea::vertical().max_height(h).show(ui, |ui| {
+                        ui.set_width(356.0);
+                        for id in ids.iter().filter(|i| f.is_empty() || i.to_lowercase().contains(&f)).take(600) {
+                            ui.horizontal(|ui| {
+                                let active = selected.as_deref() == Some(id.as_str());
+                                if ui.selectable_label(active, id).clicked() {
+                                    selected = Some(id.clone());
+                                    app.ui_vts.selected_mesh = Some(id.clone());
+                                    app.ui_vts.eye = Some(id.clone());
+                                    app.ui_vts.color_picker = None;
+                                }
+                                let lit = app.ui_vts.eye.as_deref() == Some(id.as_str());
+                                if ui.add(egui::Button::new(RichText::new("👁").size(17.0).color(if lit { Color32::WHITE } else { Color32::from_rgb(236, 120, 140) }))
+                                    .fill(if lit { Color32::from_rgb(236, 120, 140) } else { Color32::TRANSPARENT }))
+                                    .on_hover_text(tr("Подсветить эту часть на модели"))
+                                    .clicked() {
+                                    app.ui_vts.eye = if lit { None } else { Some(id.clone()) };
+                                    if !lit {
+                                        selected = Some(id.clone());
+                                        app.ui_vts.selected_mesh = Some(id.clone());
+                                    }
+                                }
+                            });
+                        }
+                    });
+
+                    ui.add_space(8.0);
+                    ui.allocate_ui_with_layout(Vec2::new(356.0, 44.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add_sized([170.0, 40.0], egui::Button::new(RichText::new("OK").size(18.0).strong().color(Color32::WHITE)).fill(BLUE_BTN)).clicked() {
+                            ok = true;
+                        }
+                        ui.add_space(12.0);
+                        if ui.add_sized([170.0, 40.0], egui::Button::new(RichText::new(tr("Отмена")).size(17.0).strong().color(Color32::WHITE)).fill(RED_BTN)).clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+        });
+
+    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        cancel = true;
+    }
+
+    if app.ui_vts.color_picker.is_some() {
+        if let Some(id) = selected.as_ref() {
+            let kind = app.ui_vts.color_picker.unwrap();
+            let (mut multiply, mut screen) = d.colors(id).unwrap_or(([1.0; 4], [0.0, 0.0, 0.0, 1.0]));
+            let mut color = if kind == 0 {
+                Color32::from_rgba_unmultiplied(
+                    (multiply[0] * 255.0).round() as u8,
+                    (multiply[1] * 255.0).round() as u8,
+                    (multiply[2] * 255.0).round() as u8,
+                    (multiply[3] * 255.0).round() as u8,
+                )
+            } else {
+                Color32::from_rgb(
+                    (screen[0] * 255.0).round() as u8,
+                    (screen[1] * 255.0).round() as u8,
+                    (screen[2] * 255.0).round() as u8,
+                )
+            };
+
+            let panel_left = ctx.screen_rect().right() - 392.0;
+            let picker_x = (panel_left - 330.0).max(ctx.screen_rect().left() + 12.0);
+            egui::Area::new(egui::Id::new("artmesh-float-picker"))
+                .order(egui::Order::Foreground)
+                .fixed_pos(Pos2::new(picker_x, 88.0))
+                .show(ctx, |ui| {
+                    egui::Frame::none()
+                        .fill(Color32::WHITE)
+                        .rounding(8.0)
+                        .inner_margin(egui::Margin::same(12.0))
+                        .shadow(egui::Shadow {
+                            offset: Vec2::new(0.0, 4.0),
+                            blur: 16.0,
+                            spread: 2.0,
+                            color: Color32::from_black_alpha(85),
+                        })
+                        .show(ui, |ui| {
+                            ui.set_width(300.0);
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(if kind == 0 { tr("Умножение") } else { tr("Осветление") }).size(18.0).strong());
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.add(egui::Button::new(RichText::new("✖").size(18.0).color(Color32::from_rgb(236, 90, 110))).frame(false)).clicked() {
+                                        app.ui_vts.color_picker = None;
+                                    }
+                                });
+                            });
+                            let changed = egui::widgets::color_picker::color_picker_color32(
+                                ui,
+                                &mut color,
+                                if kind == 0 {
+                                    egui::widgets::color_picker::Alpha::OnlyBlend
+                                } else {
+                                    egui::widgets::color_picker::Alpha::Opaque
+                                },
+                            );
+                            if changed {
+                                let c = color.to_array();
+                                if kind == 0 {
+                                    multiply = [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, c[3] as f32 / 255.0];
+                                    d.set_colors(id, multiply, screen);
+                                } else {
+                                    screen = [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, 1.0];
+                                    d.set_colors(id, multiply, screen);
+                                }
+                            }
+                            ui.allocate_ui_with_layout(Vec2::new(276.0, 44.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.add_sized([120.0, 36.0], egui::Button::new(RichText::new("OK").size(17.0).strong().color(Color32::WHITE)).fill(BLUE_BTN)).clicked() {
+                                    app.ui_vts.color_picker = None;
+                                }
+                            });
+                        });
+                });
+        }
+    }
+
+    if let Some(a) = app.avatar.as_mut() {
+        a.apply_artmesh(&d);
+        a.highlight = app.ui_vts.eye.as_ref().and_then(|e| a.drawable_index(e));
+    }
+
+    if ok {
+        app.settings.model_artmesh.insert(key.to_string(), d);
+        app.ui_vts.dlg = None;
+        app.ui_vts.eye = None;
+        app.ui_vts.selected_mesh = None;
+        app.ui_vts.color_picker = None;
+        app.ui.visible = app.ui_vts.palette_restore_visible;
+        app.ui_vts.palette_restore_visible = false;
+        app.ui.visible = app.ui_vts.palette_restore_visible;
+        app.ui_vts.palette_restore_visible = false;
+        app.ui_vts.color_picker = None;
+        if let Some(a) = app.avatar.as_mut() {
+            a.highlight = None;
+        }
+        app.apply_artmesh();
+        app.save();
+    } else if cancel {
+        app.ui_vts.dlg = None;
+        app.ui_vts.eye = None;
+        app.ui_vts.selected_mesh = None;
+        if let Some(a) = app.avatar.as_mut() {
+            a.highlight = None;
+        }
+        app.apply_artmesh();
+    } else {
+        app.ui_vts.draft = Some(d);
+    }
+}
+
 fn mesh_list(app: &mut App, ctx: &Context, kind: u8) {
     let Some(key) = app.model_key() else {
         app.ui_vts.dlg = None;
         return;
     };
     let ids: Vec<String> = app.avatar.as_ref().map(|a| a.model.drawables.iter().map(|d| d.id.clone()).collect()).unwrap_or_default();
+    if kind == 3 {
+        artmesh_color_panel(app, ctx, &key, ids);
+        return;
+    }
     let header = match kind {
         0 => "Элементы не будут прикрепляться к включённым сеткам ArtMesh из этого списка. Выключено = прикрепление разрешено.",
         1 => "Элементы будут удаляться при их перетаскивании на включённые сетки ArtMesh из этого списка.",
         2 => "Насколько наложение освещения влияет на каждую сетку ArtMesh (1 = полностью).",
-        3 => "Цвета умножения (с прозрачностью: 0 скрывает часть) и осветления для сеток ArtMesh. Перекрашивайте модель только с разрешения художника.",
         _ => "Группы слоёв: выберите группу и отметьте сетки ArtMesh, которые в неё входят.",
     };
     let mut d = app.ui_vts.draft.take().unwrap_or_default();
@@ -532,11 +785,12 @@ fn mesh_list(app: &mut App, ctx: &Context, kind: u8) {
                         let (m, s) = d.colors(id).unwrap_or(([1.0; 4], [0.0, 0.0, 0.0, 1.0]));
                         let mut mc = egui::Rgba::from_rgba_unmultiplied(m[0], m[1], m[2], m[3]);
                         let mut sc = egui::Rgba::from_rgba_unmultiplied(s[0], s[1], s[2], 1.0);
+                        ui.label(RichText::new(tr("M")).size(14.0).color(Color32::from_rgb(120, 120, 128)));
                         let a = egui::widgets::color_picker::color_edit_button_rgba(ui, &mut mc, egui::widgets::color_picker::Alpha::OnlyBlend).changed();
+                        ui.label(RichText::new(tr("S")).size(14.0).color(Color32::from_rgb(120, 120, 128)));
                         let b = egui::widgets::color_picker::color_edit_button_rgba(ui, &mut sc, egui::widgets::color_picker::Alpha::Opaque).changed();
                         if a || b {
-                            let v = sc.to_rgba_unmultiplied();
-                            d.set_colors(id, mc.to_rgba_unmultiplied(), [v[0], v[1], v[2], 1.0]);
+                            d.set_colors(id, mc.to_rgba_unmultiplied(), sc.to_rgba_unmultiplied());
                         }
                     }
                 }

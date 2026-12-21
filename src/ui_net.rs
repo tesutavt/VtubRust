@@ -1150,6 +1150,7 @@ fn builtin_block(app: &mut App, ui: &mut egui::Ui, running: bool) {
     let mut on = app.settings.track_builtin;
     if ui.add_enabled_ui(!running, |ui| toggle(ui, &mut on, tr("Встроенный трекер (Rust, без facetracker.exe)"))).inner.changed() {
         app.settings.track_builtin = on;
+        app.builtin_failed = false;
         // Camera mode numbers differ between the two trackers.
         app.settings.cam_dcap = -1;
         app.save();

@@ -905,4 +905,7 @@ app"),
 ("Перенести библиотеку в rigrs", "Move library to rigrs"),
 ("Сначала скачайте Cubism Core (шаг 1).", "Download Cubism Core first (step 1)."),
 ("Cubism Core скачан: своя копия будет использоваться со следующего запуска", "Cubism Core downloaded: the own copy will be used from the next start"),
+("Не удалось скачать", "Could not download"),
+("Проверьте интернет, VPN, антивирус и попробуйте ещё раз.", "Check your internet connection, VPN and antivirus, then try again."),
+("файл скачался с ошибкой или подменён (контрольная сумма не совпала)", "the file is damaged or was replaced (checksum mismatch)"),
 ]

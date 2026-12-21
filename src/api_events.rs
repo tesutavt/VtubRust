@@ -52,7 +52,7 @@ fn visible(a: &Live2D, d: usize) -> bool {
 
 /// Monotone chain convex hull.
 fn convex_hull(mut p: Vec<[f32; 2]>) -> Vec<[f32; 2]> {
-    p.sort_by(|a, b| a[0].partial_cmp(&b[0]).unwrap().then(a[1].partial_cmp(&b[1]).unwrap()));
+    p.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
     p.dedup();
     if p.len() < 3 {
         return p;

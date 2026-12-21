@@ -577,6 +577,17 @@ fn scene_input(app: &mut App, ctx: &Context) {
 
     // ArtMeshSelectionRequest: a click on the model filters the list to the meshes under it.
     if pp {
+        if matches!(app.ui_vts.dlg, Some(crate::ui_vts::Dlg::Meshes(3))) {
+            if let Some(a) = app.avatar.as_ref() {
+                if let Some(pick) = a.pick(w) {
+                    let id = a.model.drawables[pick.drawable].id.clone();
+                    app.ui_vts.selected_mesh = Some(id.clone());
+                    app.ui_vts.eye = Some(id);
+                    app.ui_vts.color_picker = None;
+                    return;
+                }
+            }
+        }
         if let (Some(sel), Some(a)) = (app.mesh_select.as_mut(), app.avatar.as_ref()) {
             let under: Vec<String> = a.pick_all(w).into_iter().map(|d| a.model.drawables[d].id.clone()).collect();
             if !under.is_empty() {
