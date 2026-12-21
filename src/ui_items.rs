@@ -671,11 +671,12 @@ fn item_sub(app: &mut App, ctx: &Context, idx: usize) {
                         let (m, s) = d.colors(id).unwrap_or(([1.0; 4], [0.0, 0.0, 0.0, 1.0]));
                         let mut mc = egui::Rgba::from_rgba_unmultiplied(m[0], m[1], m[2], m[3]);
                         let mut sc = egui::Rgba::from_rgba_unmultiplied(s[0], s[1], s[2], 1.0);
+                        ui.label(RichText::new(tr("M")).size(14.0).color(Color32::from_rgb(120, 120, 128)));
                         let a = egui::widgets::color_picker::color_edit_button_rgba(ui, &mut mc, egui::widgets::color_picker::Alpha::OnlyBlend).changed();
+                        ui.label(RichText::new(tr("S")).size(14.0).color(Color32::from_rgb(120, 120, 128)));
                         let b = egui::widgets::color_picker::color_edit_button_rgba(ui, &mut sc, egui::widgets::color_picker::Alpha::Opaque).changed();
                         if a || b {
-                            let v = sc.to_rgba_unmultiplied();
-                            d.set_colors(id, mc.to_rgba_unmultiplied(), [v[0], v[1], v[2], 1.0]);
+                            d.set_colors(id, mc.to_rgba_unmultiplied(), sc.to_rgba_unmultiplied());
                         }
                         ui.end_row();
                     }

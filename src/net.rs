@@ -352,8 +352,17 @@ impl Asset {
         Asset { meta: None, data: Vec::new(), filled: 0, complete: false, owner: None, requested: None, waiting: HashSet::new(), dir: None, extract: None, failed: None }
     }
 
+    /// The file to load. None after a failure (otherwise a broken model would be loaded again
+    /// on every frame), and for a path that would leave the asset folder.
     fn entry_path(&self) -> Option<PathBuf> {
-        Some(self.dir.as_ref()?.join(&self.meta.as_ref()?.entry))
+        if self.failed.is_some() {
+            return None;
+        }
+        let entry = Path::new(&self.meta.as_ref()?.entry);
+        if !entry.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+            return None;
+        }
+        Some(self.dir.as_ref()?.join(entry))
     }
 }
 
@@ -886,9 +895,19 @@ impl Session {
         if !allowed {
             return;
         }
+        // The transfer is alive: don't let `need` ask for the same file again after 20 s.
+        a.requested = Some(Instant::now());
         if a.data.len() != total {
             a.data = vec![0u8; total];
             a.filled = 0;
+        }
+        // Chunks come in order. Offset 0 = the sender started over; anything else that does not
+        // continue the data is a leftover of an older transfer and must not be counted.
+        if off == 0 {
+            a.filled = 0;
+        }
+        if off != a.filled {
+            return;
         }
         a.data[off..off + data.len()].copy_from_slice(data);
         a.filled += data.len();
@@ -1573,6 +1592,36 @@ mod tests {
     }
 
     /// Full host ↔ client handshake over localhost, including a model transfer.
+    #[test]
+    fn chunks_must_continue_and_entry_stays_inside() {
+        let dir = std::env::temp_dir().join(format!("rigrs-net-chunk-{}", std::process::id()));
+        let mut s = Session::base(Role::Client, &NetSettings::default(), dir.join("c"));
+        let chunk = |off: u32, d: &[u8]| {
+            let mut p = 7u64.to_le_bytes().to_vec();
+            p.extend_from_slice(&100u32.to_le_bytes());
+            p.extend_from_slice(&off.to_le_bytes());
+            p.extend_from_slice(d);
+            p
+        };
+        s.on_chunk(HOST_ID, &chunk(0, &[1; 40]));
+        s.on_chunk(HOST_ID, &chunk(0, &[1; 40])); // sent twice: counted once
+        s.on_chunk(HOST_ID, &chunk(80, &[1; 20])); // gap: ignored
+        assert_eq!(s.assets[&7].filled, 40);
+        s.on_chunk(HOST_ID, &chunk(40, &[1; 40]));
+        assert_eq!(s.assets[&7].filled, 80);
+
+        let mut a = Asset::new();
+        a.dir = Some(dir);
+        let meta = |e: &str| Some(AssetMeta { id: String::new(), kind: "item".into(), name: String::new(), size: 0, entry: e.into() });
+        a.meta = meta("m/a.png");
+        assert!(a.entry_path().is_some());
+        a.meta = meta("../secret.png");
+        assert!(a.entry_path().is_none());
+        a.meta = meta("m/a.png");
+        a.failed = Some("x".into());
+        assert!(a.entry_path().is_none());
+    }
+
     #[test]
     fn handshake_and_transfer() {
         let base = std::env::temp_dir().join(format!("rigrs-net-hs-{}", std::process::id()));

@@ -79,7 +79,14 @@ pub fn copy(assets: &Path, data: &Path, progress: &dyn Fn(u64, u64, &str)) -> Re
             if let Some(p) = dst.parent() {
                 std::fs::create_dir_all(p).with_context(|| format!("cannot create {}", p.display()))?;
             }
-            std::fs::copy(&src, &dst).with_context(|| format!("cannot copy {}", src.display()))?;
+            // Through a temporary name: a copy cut short (disk full, app closed) must not be
+            // taken for "already there" when the import is repeated.
+            let mut tmp = dst.as_os_str().to_os_string();
+            tmp.push(".part");
+            std::fs::copy(&src, &tmp).and_then(|_| std::fs::rename(&tmp, &dst)).with_context(|| {
+                let _ = std::fs::remove_file(&tmp);
+                format!("cannot copy {}", src.display())
+            })?;
             copied += 1;
         }
         done += size;

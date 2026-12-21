@@ -16,11 +16,51 @@ use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context, Result};
 
+use crate::i18n::tr;
+
 use super::tracker::{landmark_model, DETECTION_MODEL, GAZE_MODEL};
 
 const ORT_VERSION: &str = "1.17.3";
-const MODELS_URL: &str = "https://raw.githubusercontent.com/emilianavt/OpenSeeFace/master/models/";
-const OSF_LICENSE_URL: &str = "https://raw.githubusercontent.com/emilianavt/OpenSeeFace/master/LICENSE";
+/// The OpenSeeFace repository pinned to a commit, and the same files on mirrors: GitHub's raw
+/// host is blocked or unreachable on some networks.
+const OSF_URLS: [&str; 3] = [
+    "https://raw.githubusercontent.com/emilianavt/OpenSeeFace/50c09741897010faad721a218b2bbe14ecad6251/",
+    "https://cdn.jsdelivr.net/gh/emilianavt/OpenSeeFace@50c09741897010faad721a218b2bbe14ecad6251/",
+    "https://github.com/emilianavt/OpenSeeFace/raw/50c09741897010faad721a218b2bbe14ecad6251/",
+];
+/// SHA-256 of what we download: mirrors are only trusted for the exact same bytes.
+const SHA256: [(&str, &str); 8] = [
+    ("lm_model0_opt.onnx", "43c9c58f03701cc15b8423c49b78af348a6397334d348887e0fda59013275c29"),
+    ("lm_model1_opt.onnx", "5bec42b298a24142cdb249a7256d65bc3fc0fbc673fa1752a64f4d7164719c9f"),
+    ("lm_model2_opt.onnx", "16b33ba7d854a0643875ab3da3a620b4b650f2a7f032dd6f634f881cac108304"),
+    ("lm_model3_opt.onnx", "5aa0ab2594acaf2e1d3916a8de592cffeb1f1a7a7f778cad2f37948bff6549d1"),
+    ("lm_model4_opt.onnx", "2aae9c99a700f756e71781f114ebeac87cdf635f9275a71df80456388c29ceef"),
+    (DETECTION_MODEL, "0e8e4806766d85ab067a52c7af0dcb59eb7f9dfe580b44f20a8e6ab712d89809"),
+    (GAZE_MODEL, "1d49e9675cfda0cc26a2e7758af2105c50141753c6e538f0dbafcf651a03a6c0"),
+    ("onnxruntime.dll", "55ea84749510ee412a3e41b5b41eefd4e2bb05d3f14e5cdb865ae8deb9d1d267"),
+];
+
+fn check_hash(name: &str, data: &[u8]) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let Some((_, want)) = SHA256.iter().find(|h| h.0 == name) else { return Ok(()) };
+    let got: String = Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect();
+    if got != *want {
+        bail!("{name}: {}", tr("файл скачался с ошибкой или подменён (контрольная сумма не совпала)"));
+    }
+    Ok(())
+}
+
+/// Writes through a temporary file, so an interrupted write never leaves half a file under
+/// the real name (it would look installed and never be downloaded again).
+pub fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
+    let mut tmp = path.as_os_str().to_os_string();
+    tmp.push(".part");
+    let tmp = PathBuf::from(tmp);
+    std::fs::write(&tmp, data).and_then(|_| std::fs::rename(&tmp, path)).with_context(|| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("cannot write {}", path.display())
+    })
+}
 
 #[cfg(windows)]
 pub const ORT_FILE: &str = "onnxruntime.dll";
@@ -103,6 +143,11 @@ fn model_files(model_type: i32) -> [&'static str; 3] {
     [landmark_model(model_type), GAZE_MODEL, DETECTION_MODEL]
 }
 
+/// The smallest model is 568 KB; anything tiny is a broken download.
+fn model_present(p: &Path) -> bool {
+    std::fs::metadata(p).map(|m| m.is_file() && m.len() >= 100_000).unwrap_or(false)
+}
+
 pub fn find_models(data: &Path, osf_exe: &Path, model_type: i32) -> Option<PathBuf> {
     let mut dirs = Vec::new();
     if let Some(p) = std::env::var_os("RIGRS_OSF_MODELS") {
@@ -113,7 +158,7 @@ pub fn find_models(data: &Path, osf_exe: &Path, model_type: i32) -> Option<PathB
     if let Some(d) = osf_exe.parent() {
         dirs.push(d.join("models"));
     }
-    dirs.into_iter().find(|d| model_files(model_type).iter().all(|f| d.join(f).is_file()))
+    dirs.into_iter().find(|d| model_files(model_type).iter().all(|f| model_present(&d.join(f))))
 }
 
 /// The quality level to run: the requested one, or the nearest level whose model is
@@ -170,6 +215,19 @@ fn get(agent: &ureq::Agent, url: &str, what: &str, st: &Arc<Mutex<State>>, limit
     Ok(out)
 }
 
+/// Tries the addresses in turn until one delivers a file that passes `accept`.
+fn get_any<T>(agent: &ureq::Agent, urls: &[String], what: &str, st: &Arc<Mutex<State>>, limit: u64, accept: impl Fn(Vec<u8>) -> Result<T>) -> Result<T> {
+    let mut errors = Vec::new();
+    for url in urls {
+        *st.lock().unwrap() = State::Downloading(what.to_string(), 0, 0);
+        match get(agent, url, what, st, limit).and_then(&accept) {
+            Ok(v) => return Ok(v),
+            Err(e) => errors.push(format!("{e:#}")),
+        }
+    }
+    bail!("{} {what}. {}\n{}", tr("Не удалось скачать"), tr("Проверьте интернет, VPN, антивирус и попробуйте ещё раз."), errors.join("\n"))
+}
+
 /// Takes the runtime library and its licence files out of the official release archive.
 /// Windows ships a zip, Linux and macOS a tar.gz; both are detected by content.
 pub fn extract_runtime(archive: &[u8], dir: &Path) -> Result<PathBuf> {
@@ -189,7 +247,7 @@ fn extract_runtime_zip(zip_bytes: &[u8], dir: &Path) -> Result<PathBuf> {
         let name = f.name().replace('\\', "/");
         let base = name.rsplit('/').next().unwrap_or("").to_string();
         let out = match base.as_str() {
-            _ if is_runtime_lib(&base) && name.contains("/lib/") => dir.join(ORT_FILE),
+            _ if is_runtime_lib(&base) && (name.contains("/lib/") || name == "runtimes/win-x64/native/onnxruntime.dll") => dir.join(ORT_FILE),
             "LICENSE" => dir.join("onnxruntime-LICENSE.txt"),
             "ThirdPartyNotices.txt" => dir.join("onnxruntime-ThirdPartyNotices.txt"),
             _ => continue,
@@ -197,7 +255,8 @@ fn extract_runtime_zip(zip_bytes: &[u8], dir: &Path) -> Result<PathBuf> {
         let runtime = out == dir.join(ORT_FILE);
         let mut data = Vec::new();
         f.read_to_end(&mut data)?;
-        std::fs::write(&out, &data).with_context(|| format!("cannot write {}", out.display()))?;
+        check_hash(&base, &data)?;
+        write_atomic(&out, &data)?;
         if runtime {
             found = Some(out);
         }
@@ -227,7 +286,8 @@ fn extract_runtime_tgz(bytes: &[u8], dir: &Path) -> Result<PathBuf> {
         let runtime = out == dir.join(ORT_FILE);
         let mut data = Vec::new();
         e.read_to_end(&mut data)?;
-        std::fs::write(&out, &data).with_context(|| format!("cannot write {}", out.display()))?;
+        check_hash(&base, &data)?;
+        write_atomic(&out, &data)?;
         if runtime {
             found = Some(out);
         }
@@ -268,23 +328,22 @@ impl Downloader {
                     let mdir = dir.join("models");
                     std::fs::create_dir_all(&mdir)?;
                     for f in model_files(model_type) {
-                        if !mdir.join(f).is_file() {
-                            let bytes = get(&agent, &format!("{MODELS_URL}{f}"), f, &st, 64 << 20)?;
-                            // ONNX files are protobuf; a tiny or HTML answer means a wrong URL.
-                            if bytes.len() < 100_000 {
-                                bail!("{f}: unexpected content");
-                            }
-                            std::fs::write(mdir.join(f), bytes)?;
+                        if !model_present(&mdir.join(f)) {
+                            let bytes = get_any(&agent, &OSF_URLS.map(|u| format!("{u}models/{f}")), f, &st, 64 << 20, |b| check_hash(f, &b).map(|_| b))?;
+                            write_atomic(&mdir.join(f), &bytes)?;
                         }
                     }
-                    if let Ok(lic) = get(&agent, OSF_LICENSE_URL, "LICENSE", &st, 1 << 20) {
+                    if let Ok(lic) = get_any(&agent, &OSF_URLS.map(|u| format!("{u}LICENSE")), "LICENSE", &st, 1 << 20, Ok) {
                         let _ = std::fs::write(dir.join("OpenSeeFace-LICENSE.txt"), lic);
                     }
                 }
                 if find_runtime(&data, &osf_exe).is_none() {
-                    let url = runtime_url()?;
-                    let archive = get(&agent, &url, "ONNX Runtime", &st, 200 << 20)?;
-                    extract_runtime(&archive, &dir)?;
+                    let mut urls = vec![runtime_url()?];
+                    if cfg!(windows) {
+                        // The same dll in Microsoft's NuGet package.
+                        urls.push(format!("https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/{ORT_VERSION}/microsoft.ml.onnxruntime.{ORT_VERSION}.nupkg"));
+                    }
+                    get_any(&agent, &urls, "ONNX Runtime", &st, 200 << 20, |archive| extract_runtime(&archive, &dir))?;
                 }
                 Ok(())
             })();
@@ -299,8 +358,10 @@ impl Downloader {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(not(windows))]
     use std::io::Write;
 
+    #[cfg(not(windows))]
     fn runtime_member(dir: &str) -> String {
         #[cfg(windows)]
         {
@@ -320,6 +381,7 @@ mod tests {
         }
     }
 
+    #[cfg(not(windows))]
     fn files(dir: &str) -> Vec<(String, &'static [u8])> {
         vec![
             (runtime_member(dir), b"runtime"),
@@ -329,6 +391,7 @@ mod tests {
         ]
     }
 
+    #[cfg(not(windows))]
     fn check_extracted(p: &Path, dir: &Path) {
         assert_eq!(std::fs::read(p).unwrap(), b"runtime");
         assert!(dir.join("onnxruntime-LICENSE.txt").is_file());
@@ -336,6 +399,7 @@ mod tests {
         assert!(!dir.join("README.md").exists());
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn extracts_runtime_zip() {
         let mut zw = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -351,6 +415,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn extracts_runtime_tgz() {
         let mut tb = tar::Builder::new(Vec::new());
@@ -369,6 +434,43 @@ mod tests {
         let p = extract_runtime(&tgz, &dir).unwrap();
         check_extracted(&p, &dir);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Every file from every address, as the app downloads them (network, ~300 MB):
+    /// `cargo test real_tracker_download -- --ignored`
+    #[test]
+    #[ignore]
+    fn real_tracker_download() {
+        let base = std::env::temp_dir().join(format!("rigrs-trk-{}", std::process::id()));
+        let d = Downloader::default();
+        d.start(&base, Path::new(""), 3);
+        while d.busy() {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        assert_eq!(d.state(), State::Done);
+        assert!(ready(&base, Path::new(""), 3));
+        let agent = ureq::agent();
+        let st = Arc::new(Mutex::new(State::Idle));
+        for u in OSF_URLS {
+            for (f, _) in &SHA256[..7] {
+                check_hash(f, &get(&agent, &format!("{u}models/{f}"), f, &st, 64 << 20).unwrap()).unwrap();
+            }
+        }
+        if cfg!(windows) {
+            let nupkg = format!("https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/{ORT_VERSION}/microsoft.ml.onnxruntime.{ORT_VERSION}.nupkg");
+            extract_runtime(&get(&agent, &nupkg, "nupkg", &st, 200 << 20).unwrap(), &base.join("nuget")).unwrap();
+        }
+        // A dead first address falls through to the next one; all dead = a readable error.
+        let urls = ["https://raw.githubusercontent.com/emilianavt/OpenSeeFace/master/no-such-file".to_string(), format!("{}LICENSE", OSF_URLS[1])];
+        assert!(get_any(&agent, &urls, "LICENSE", &st, 1 << 20, Ok).is_ok());
+        assert!(get_any(&agent, &urls[..1], "LICENSE", &st, 1 << 20, Ok).unwrap_err().to_string().contains("404"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn rejects_wrong_content() {
+        assert!(check_hash("lm_model3_opt.onnx", b"<html>404</html>").is_err());
+        assert!(check_hash("LICENSE", b"anything").is_ok());
     }
 
     /// `RIGRS_ORT_ZIP=onnxruntime-linux-x64-1.17.3.tgz cargo test extract_real_runtime -- --ignored`

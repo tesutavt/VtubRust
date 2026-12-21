@@ -142,7 +142,7 @@ pub fn extract(zip_bytes: &[u8], dir: &Path) -> Result<PathBuf> {
         let mut data = Vec::new();
         f.read_to_end(&mut data)?;
         let out = dir.join(rel.rsplit('/').next().unwrap());
-        std::fs::write(&out, &data).with_context(|| format!("cannot write {}", out.display()))?;
+        crate::osf::assets::write_atomic(&out, &data)?;
         if rel == CORE_IN_ZIP {
             core = Some(out);
         }

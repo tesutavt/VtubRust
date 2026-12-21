@@ -1,7 +1,8 @@
 //! Twitch connection.
 //!
 //! * Chat: IRC (irc.chat.twitch.tv:6667). Works anonymously with just a channel name —
-//!   gives chat messages, emotes, bits, subs, gift subs, raids and Power-Ups.
+//!   gives chat messages, emotes, bits, subs, gift subs, raids and Power-Ups. The login is
+//!   never used for it: rigrs only reads chat, and IRC would need the extra `chat:read` scope.
 //! * Optional login (OAuth Device Code flow with your own Twitch application Client ID):
 //!   EventSub WebSocket for follows, channel point redeems, Power-Ups, shoutouts and ad
 //!   breaks, plus the list of channel point rewards.
@@ -12,7 +13,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -261,6 +262,38 @@ pub enum Msg {
     AuthFailed(String),
     Rewards(Vec<Reward>),
     EventSub(Result<usize, String>),
+    /// The stored login was renewed: save the new tokens.
+    Tokens { access: String, refresh: String },
+}
+
+/// Login tokens shared by everything that talks to the Twitch API.
+#[derive(Clone)]
+struct Auth {
+    client_id: String,
+    /// (access token, refresh token, last time the access token was known to be good).
+    tokens: Arc<Mutex<(String, String, Option<Instant>)>>,
+}
+
+/// Access tokens live for about four hours; Twitch asks to validate them hourly.
+const VALIDATE_EVERY: Duration = Duration::from_secs(3000);
+
+impl Auth {
+    /// A working access token, renewed when the stored one has expired. Blocking. The lock is
+    /// held meanwhile: a refresh token works only once, so two renewals must not overlap.
+    fn token(&self, tx: &Sender<Msg>) -> Result<String, String> {
+        let mut g = self.tokens.lock().unwrap();
+        if g.2.map(|t| t.elapsed() < VALIDATE_EVERY).unwrap_or(false) {
+            return Ok(g.0.clone());
+        }
+        if token_valid(&g.0)? {
+            g.2 = Some(Instant::now());
+            return Ok(g.0.clone());
+        }
+        let (access, renew) = refresh(&self.client_id, &g.1)?;
+        *g = (access.clone(), renew.clone(), Some(Instant::now()));
+        let _ = tx.send(Msg::Tokens { access: access.clone(), refresh: renew });
+        Ok(access)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -276,6 +309,7 @@ pub struct Twitch {
     rx: Receiver<Msg>,
     tx: Sender<Msg>,
     stop: Arc<AtomicBool>,
+    auth: Option<Auth>,
     pub status: Status,
     pub eventsub: Option<Result<usize, String>>,
     pub channel: String,
@@ -291,8 +325,37 @@ pub struct Twitch {
 fn tag_map(tags: &str) -> HashMap<&str, String> {
     tags.split(';')
         .filter_map(|kv| kv.split_once('='))
-        .map(|(k, v)| (k, v.replace("\\s", " ").replace("\\:", ";").replace("\\\\", "\\").replace("\\r", "").replace("\\n", "")))
+        .map(|(k, v)| (k, unescape_tag(v)))
         .collect()
+}
+
+/// IRCv3 tag value escapes.
+fn unescape_tag(v: &str) -> String {
+    let mut out = String::with_capacity(v.len());
+    let mut it = v.chars();
+    while let Some(c) = it.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match it.next() {
+            Some('s') => out.push(' '),
+            Some(':') => out.push(';'),
+            Some('r') | Some('n') | None => {}
+            Some(o) => out.push(o),
+        }
+    }
+    out
+}
+
+/// Channel name from what people type or paste: `name`, `#name`, `@name`, `twitch.tv/name`.
+pub fn clean_channel(s: &str) -> String {
+    let low = s.trim().to_lowercase();
+    let s = match low.find("twitch.tv/") {
+        Some(i) => &low[i + "twitch.tv/".len()..],
+        None => low.as_str(),
+    };
+    s.trim_start_matches(['#', '@']).split(['/', '?', '#', ' ']).next().unwrap_or("").to_string()
 }
 
 /// Parses one IRC line into (tags, command, channel/params, trailing).
@@ -334,6 +397,8 @@ fn has_badge(badges: &str, b: &str) -> bool {
 }
 
 fn chat_from_tags(tags: &HashMap<&str, String>, prefix: &str, text: &str) -> ChatMsg {
+    // "/me text" arrives as "\u{1}ACTION text\u{1}"; emote ranges count from the inner text.
+    let text = text.strip_prefix("\u{1}ACTION ").map(|t| t.trim_end_matches('\u{1}')).unwrap_or(text);
     let badges = tags.get("badges").cloned().unwrap_or_default();
     let mut emotes = Vec::new();
     // emotes=25:0-4,12-16/1902:6-10  (ranges are in characters)
@@ -344,7 +409,10 @@ fn chat_from_tags(tags: &HashMap<&str, String>, prefix: &str, text: &str) -> Cha
             for r in ranges.split(',') {
                 let Some((a, b)) = r.split_once('-') else { continue };
                 let (Ok(a), Ok(b)) = (a.parse::<usize>(), b.parse::<usize>()) else { continue };
-                let (Some(&(sa, _)), end) = (chars.get(a), chars.get(b + 1).map(|c| c.0).unwrap_or(text.len())) else { continue };
+                if b < a {
+                    continue;
+                }
+                let (Some(&(sa, _)), end) = (chars.get(a), chars.get(b.saturating_add(1)).map(|c| c.0).unwrap_or(text.len())) else { continue };
                 emotes.push(Emote { code: text[sa..end].to_string(), url: format!("https://static-cdn.jtvnw.net/emoticons/v2/{id}/default/dark/2.0"), range: Some((sa, end)) });
             }
         }
@@ -366,15 +434,19 @@ fn chat_from_tags(tags: &HashMap<&str, String>, prefix: &str, text: &str) -> Cha
     }
 }
 
-fn irc_loop(channel_name: String, auth: Option<(String, String)>, tx: Sender<Msg>, stop: Arc<AtomicBool>, eventsub_on: Arc<AtomicBool>) {
+fn irc_loop(channel_name: String, tx: Sender<Msg>, stop: Arc<AtomicBool>, eventsub_on: Arc<AtomicBool>) {
     let mut backoff = 1u64;
     while !stop.load(Ordering::Relaxed) {
         let _ = tx.send(Msg::Status(Status::Connecting));
-        match irc_session(&channel_name, auth.as_ref(), &tx, &stop, &eventsub_on) {
-            Ok(()) => backoff = 1,
+        let t0 = Instant::now();
+        match irc_session(&channel_name, &tx, &stop, &eventsub_on) {
+            Ok(()) => return,
             Err(e) => {
                 let _ = tx.send(Msg::Status(Status::Error(e)));
             }
+        }
+        if t0.elapsed() > Duration::from_secs(60) {
+            backoff = 1; // it worked for a while: reconnect quickly
         }
         for _ in 0..backoff * 10 {
             if stop.load(Ordering::Relaxed) {
@@ -386,25 +458,30 @@ fn irc_loop(channel_name: String, auth: Option<(String, String)>, tx: Sender<Msg
     }
 }
 
-fn irc_session(channel_name: &str, auth: Option<&(String, String)>, tx: &Sender<Msg>, stop: &AtomicBool, eventsub_on: &AtomicBool) -> Result<(), String> {
-    let mut sock = TcpStream::connect("irc.chat.twitch.tv:6667").map_err(|e| format!("нет соединения с чатом Twitch: {e}"))?;
+fn irc_session(channel_name: &str, tx: &Sender<Msg>, stop: &AtomicBool, eventsub_on: &AtomicBool) -> Result<(), String> {
+    let mut sock = connect_chat().map_err(|e| format!("нет соединения с чатом Twitch: {e}"))?;
     sock.set_read_timeout(Some(Duration::from_millis(500))).ok();
-    let (pass, nick) = match auth {
-        Some((token, login)) => (format!("oauth:{token}"), login.clone()),
-        None => ("SCHMOOPIIE".to_string(), format!("justinfan{}", 10000 + std::process::id() % 80000)),
-    };
-    let hello = format!("CAP REQ :twitch.tv/tags twitch.tv/commands\r\nPASS {pass}\r\nNICK {nick}\r\nJOIN #{}\r\n", channel_name.to_lowercase());
+    // Anonymous read-only login. With the OAuth token Twitch answers "Login authentication
+    // failed" unless it has the `chat:read` scope, and the chat never connects.
+    let nick = format!("justinfan{}", 10000 + std::process::id() % 80000);
+    let hello = format!("CAP REQ :twitch.tv/tags twitch.tv/commands\r\nPASS SCHMOOPIIE\r\nNICK {nick}\r\nJOIN #{channel_name}\r\n");
     sock.write_all(hello.as_bytes()).map_err(|e| e.to_string())?;
     let mut reader = BufReader::new(sock.try_clone().map_err(|e| e.to_string())?);
-    let mut line = String::new();
+    // Bytes, not a String: a read timeout in the middle of a line (or of a UTF-8 character)
+    // must keep what has already arrived.
+    let mut raw: Vec<u8> = Vec::new();
     let mut last_rx = Instant::now();
+    let started = Instant::now();
+    let mut joined = false;
     loop {
+        if !joined && started.elapsed() > Duration::from_secs(20) {
+            return Err(format!("Twitch не отвечает на вход в чат канала «{channel_name}» — проверьте имя канала"));
+        }
         if stop.load(Ordering::Relaxed) {
             let _ = sock.write_all(b"QUIT\r\n");
             return Ok(());
         }
-        line.clear();
-        match reader.read_line(&mut line) {
+        match reader.read_until(b'\n', &mut raw) {
             Ok(0) => return Err("чат Twitch закрыл соединение".into()),
             Ok(_) => {}
             Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
@@ -416,8 +493,8 @@ fn irc_session(channel_name: &str, auth: Option<&(String, String)>, tx: &Sender<
             Err(e) => return Err(e.to_string()),
         }
         last_rx = Instant::now();
-        let l = line.trim_end();
-        let Some((tags, cmd, _params, trailing, prefix)) = parse_irc(l) else { continue };
+        let line = String::from_utf8_lossy(&std::mem::take(&mut raw)).into_owned();
+        let Some((tags, cmd, _params, trailing, prefix)) = parse_irc(line.trim_end()) else { continue };
         let es = eventsub_on.load(Ordering::Relaxed);
         match cmd {
             "PING" => {
@@ -425,15 +502,23 @@ fn irc_session(channel_name: &str, auth: Option<&(String, String)>, tx: &Sender<
             }
             "001" => {}
             "ROOMSTATE" => {
+                if !joined {
+                    joined = true;
+                    let _ = tx.send(Msg::Status(Status::Connected));
+                }
                 if let Some(id) = tags.get("room-id") {
                     let _ = tx.send(Msg::RoomId(id.clone()));
                 }
             }
             "JOIN" => {
+                joined = true;
                 let _ = tx.send(Msg::Status(Status::Connected));
             }
             "NOTICE" if trailing.contains("Login authentication failed") || trailing.contains("Improperly formatted auth") => {
-                return Err("неверный токен Twitch".into());
+                return Err("чат Twitch отклонил вход".into());
+            }
+            "NOTICE" if tags.get("msg-id").map(|s| s == "msg_channel_suspended").unwrap_or(false) => {
+                return Err(format!("канал «{channel_name}» не существует или заблокирован"));
             }
             "RECONNECT" => return Err("Twitch попросил переподключиться".into()),
             "PRIVMSG" => {
@@ -489,6 +574,19 @@ fn irc_session(channel_name: &str, auth: Option<&(String, String)>, tx: &Sender<
             _ => {}
         }
     }
+}
+
+/// Connects to the chat server with a timeout, trying every address it resolves to.
+fn connect_chat() -> std::io::Result<TcpStream> {
+    use std::net::ToSocketAddrs;
+    let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, "irc.chat.twitch.tv");
+    for a in ("irc.chat.twitch.tv", 6667).to_socket_addrs()? {
+        match TcpStream::connect_timeout(&a, Duration::from_secs(8)) {
+            Ok(s) => return Ok(s),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
 }
 
 // ------------------------------------------------------------------ HTTP helpers
@@ -570,11 +668,12 @@ fn third_party(room: &str) -> HashMap<String, (String, u8)> {
 
 // ------------------------------------------------------------------ EventSub
 
-fn eventsub_loop(client_id: String, token: String, user_id: String, tx: Sender<Msg>, stop: Arc<AtomicBool>, on: Arc<AtomicBool>) {
+fn eventsub_loop(auth: Auth, user_id: String, tx: Sender<Msg>, stop: Arc<AtomicBool>, on: Arc<AtomicBool>) {
     let mut url = "wss://eventsub.wss.twitch.tv/ws".to_string();
     let mut backoff = 2u64;
     while !stop.load(Ordering::Relaxed) {
-        match eventsub_session(&url, &client_id, &token, &user_id, &tx, &stop, &on) {
+        let t0 = Instant::now();
+        match auth.token(&tx).and_then(|_| eventsub_session(&url, &auth, &user_id, &tx, &stop, &on)) {
             Ok(Some(next)) => {
                 url = next;
                 continue;
@@ -584,6 +683,9 @@ fn eventsub_loop(client_id: String, token: String, user_id: String, tx: Sender<M
                 on.store(false, Ordering::Relaxed);
                 let _ = tx.send(Msg::EventSub(Err(e)));
             }
+        }
+        if t0.elapsed() > Duration::from_secs(60) {
+            backoff = 2;
         }
         for _ in 0..backoff * 10 {
             if stop.load(Ordering::Relaxed) {
@@ -596,7 +698,7 @@ fn eventsub_loop(client_id: String, token: String, user_id: String, tx: Sender<M
     }
 }
 
-fn eventsub_session(url: &str, client_id: &str, token: &str, uid: &str, tx: &Sender<Msg>, stop: &AtomicBool, on: &AtomicBool) -> Result<Option<String>, String> {
+fn eventsub_session(url: &str, auth: &Auth, uid: &str, tx: &Sender<Msg>, stop: &AtomicBool, on: &AtomicBool) -> Result<Option<String>, String> {
     let (mut ws, _) = tungstenite::connect(url).map_err(|e| format!("EventSub: {e}"))?;
     if let tungstenite::stream::MaybeTlsStream::Rustls(s) = ws.get_mut() {
         let _ = s.get_mut().set_read_timeout(Some(Duration::from_millis(500)));
@@ -627,7 +729,7 @@ fn eventsub_session(url: &str, client_id: &str, token: &str, uid: &str, tx: &Sen
                 keepalive = v["payload"]["session"]["keepalive_timeout_seconds"].as_u64().unwrap_or(30);
                 let sid = v["payload"]["session"]["id"].as_str().unwrap_or("").to_string();
                 if url.contains("eventsub.wss.twitch.tv/ws") && !url.contains('?') {
-                    let n = subscribe_all(client_id, token, uid, &sid);
+                    let n = auth.token(tx).and_then(|token| subscribe_all(&auth.client_id, &token, uid, &sid));
                     on.store(n.as_ref().map(|n| *n > 0).unwrap_or(false), Ordering::Relaxed);
                     let _ = tx.send(Msg::EventSub(n));
                 }
@@ -714,22 +816,27 @@ impl Twitch {
         let stop = Arc::new(AtomicBool::new(false));
         let es_on = Arc::new(AtomicBool::new(false));
         let logged_in = !cfg.access_token.is_empty() && !cfg.user_id.is_empty() && !cfg.client_id.is_empty();
-        let channel_name = if cfg.channel.trim().is_empty() { cfg.login.clone() } else { cfg.channel.trim().trim_start_matches('#').to_lowercase() };
+        let typed = clean_channel(&cfg.channel);
+        let channel_name = if typed.is_empty() { cfg.login.to_lowercase() } else { typed };
+        let auth = logged_in.then(|| Auth {
+            client_id: cfg.client_id.trim().to_string(),
+            tokens: Arc::new(Mutex::new((cfg.access_token.clone(), cfg.refresh_token.clone(), None))),
+        });
         {
             let (tx, stop, es) = (tx.clone(), stop.clone(), es_on.clone());
-            let auth = logged_in.then(|| (cfg.access_token.clone(), cfg.login.clone()));
             let ch = channel_name.clone();
-            std::thread::Builder::new().name("twitch-irc".into()).spawn(move || irc_loop(ch, auth, tx, stop, es)).ok();
+            std::thread::Builder::new().name("twitch-irc".into()).spawn(move || irc_loop(ch, tx, stop, es)).ok();
         }
-        if logged_in && channel_name.eq_ignore_ascii_case(&cfg.login) {
+        if let Some(auth) = auth.clone().filter(|_| channel_name.eq_ignore_ascii_case(&cfg.login)) {
             let (tx, stop, es) = (tx.clone(), stop.clone(), es_on.clone());
-            let (cid, tok, uid) = (cfg.client_id.clone(), cfg.access_token.clone(), cfg.user_id.clone());
-            std::thread::Builder::new().name("twitch-eventsub".into()).spawn(move || eventsub_loop(cid, tok, uid, tx, stop, es)).ok();
+            let uid = cfg.user_id.clone();
+            std::thread::Builder::new().name("twitch-eventsub".into()).spawn(move || eventsub_loop(auth, uid, tx, stop, es)).ok();
         }
         Twitch {
             rx,
             tx,
             stop,
+            auth,
             status: Status::Connecting,
             eventsub: None,
             channel: channel_name,
@@ -765,17 +872,24 @@ impl Twitch {
         out
     }
 
-    pub fn sender(&self) -> Sender<Msg> {
-        self.tx.clone()
-    }
-
     pub fn fetch_rewards(&self, cfg: &TwitchCfg) {
         let tx = self.tx.clone();
-        let (cid, tok, uid) = (cfg.client_id.clone(), cfg.access_token.clone(), cfg.user_id.clone());
+        let Some(auth) = self.auth.clone() else {
+            let _ = tx.send(Msg::AuthFailed("Чтобы получить награды, войдите через Twitch".into()));
+            return;
+        };
+        let uid = cfg.user_id.clone();
         std::thread::spawn(move || {
+            let tok = match auth.token(&tx) {
+                Ok(t) => t,
+                Err(e) => {
+                    let _ = tx.send(Msg::AuthFailed(format!("Twitch: {e}")));
+                    return;
+                }
+            };
             let url = format!("https://api.twitch.tv/helix/channel_points/custom_rewards?broadcaster_id={uid}");
-            let auth = format!("Bearer {tok}");
-            match get_json(&url, &[("Client-Id", &cid), ("Authorization", &auth)]) {
+            let bearer = format!("Bearer {tok}");
+            match get_json(&url, &[("Client-Id", &auth.client_id), ("Authorization", &bearer)]) {
                 Ok(v) => {
                     let list = v["data"]
                         .as_array()
@@ -845,15 +959,30 @@ pub fn login(client_id: String, tx: Sender<Msg>) {
     });
 }
 
-/// Refreshes an expired token (public clients need no secret). Blocking; call from a thread.
-pub fn refresh(client_id: &str, refresh_token: &str) -> Option<(String, String)> {
-    let t = post_form("https://id.twitch.tv/oauth2/token", &[("client_id", client_id), ("grant_type", "refresh_token"), ("refresh_token", refresh_token)]).ok()?;
-    Some((t["access_token"].as_str()?.to_string(), t["refresh_token"].as_str().unwrap_or(refresh_token).to_string()))
+/// Renews an expired login (public clients need no secret). Returns (access, refresh).
+fn refresh(client_id: &str, refresh_token: &str) -> Result<(String, String), String> {
+    const AGAIN: &str = "вход в Twitch устарел — выйдите и войдите заново";
+    if refresh_token.is_empty() {
+        return Err(AGAIN.into());
+    }
+    match post_form("https://id.twitch.tv/oauth2/token", &[("client_id", client_id), ("grant_type", "refresh_token"), ("refresh_token", refresh_token)]) {
+        Ok(t) => {
+            let access = t["access_token"].as_str().filter(|s| !s.is_empty()).ok_or(AGAIN)?.to_string();
+            Ok((access, t["refresh_token"].as_str().unwrap_or(refresh_token).to_string()))
+        }
+        Err((code, _)) if (400..500).contains(&code) => Err(AGAIN.into()),
+        Err((code, v)) => Err(format!("не удалось обновить вход ({code} {})", v.as_str().unwrap_or(""))),
+    }
 }
 
-/// Validates the stored token; returns false when it is no longer valid.
-pub fn validate(token: &str) -> bool {
-    get_json("https://id.twitch.tv/oauth2/validate", &[("Authorization", &format!("OAuth {token}"))]).is_ok()
+/// Whether Twitch still accepts the token. `Err` = could not ask (no network), which says
+/// nothing about the token.
+fn token_valid(token: &str) -> Result<bool, String> {
+    match agent().get("https://id.twitch.tv/oauth2/validate").set("Authorization", &format!("OAuth {token}")).call() {
+        Ok(_) => Ok(true),
+        Err(ureq::Error::Status(401, _)) => Ok(false),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 #[cfg(test)]
@@ -873,6 +1002,39 @@ mod tests {
         assert_eq!(m.color, Some([255, 0, 0]));
         assert_eq!(m.emotes.len(), 1);
         assert_eq!(m.emotes[0].code, "Kappa");
+    }
+
+    #[test]
+    fn channel_names_are_cleaned() {
+        for s in ["Tester", " #tester ", "@Tester", "https://www.twitch.tv/Tester", "twitch.tv/tester/videos?x=1"] {
+            assert_eq!(clean_channel(s), "tester", "{s}");
+        }
+        assert_eq!(clean_channel("  "), "");
+    }
+
+    #[test]
+    fn me_messages_and_tag_escapes() {
+        let line = "@display-name=A\\sB;emotes=25:0-4 :u!u@u PRIVMSG #c :\u{1}ACTION Kappa hi\u{1}";
+        let (tags, _, _, trailing, prefix) = parse_irc(line).unwrap();
+        let m = chat_from_tags(&tags, prefix, trailing);
+        assert_eq!((m.user.as_str(), m.text.as_str(), m.emotes[0].code.as_str()), ("A B", "Kappa hi", "Kappa"));
+        assert_eq!(unescape_tag(r"a\\sb\:"), r"a\sb;");
+    }
+
+    /// Live chat connection (network): `cargo test chat_connects -- --ignored`.
+    /// A login that chat would refuse must not matter.
+    #[test]
+    #[ignore]
+    fn chat_connects() {
+        let cfg = TwitchCfg { channel: "https://twitch.tv/Twitch".into(), login: "someone".into(), access_token: "bad".into(), user_id: "1".into(), client_id: "x".into(), ..Default::default() };
+        let mut t = Twitch::start(&cfg);
+        let t0 = Instant::now();
+        while (t.status != Status::Connected || t.room_id.is_empty()) && t0.elapsed() < Duration::from_secs(15) {
+            t.drain();
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert_eq!(t.status, Status::Connected);
+        assert_eq!(t.room_id, "12826");
     }
 
     #[test]

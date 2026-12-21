@@ -106,6 +106,9 @@ pub struct App {
     /// Library copied: on exit rewrite the saved paths (VTS assets folder) and restart.
     detach_on_exit: Option<PathBuf>,
     pub tracker_dl: crate::osf::assets::Downloader,
+    /// The built-in tracker failed and facetracker.exe took over (until the camera is started
+    /// again; the user's choice in the settings stays).
+    pub builtin_failed: bool,
     pub mocopi: Option<crate::mocopi::Receiver>,
     pub mocopi_error: Option<String>,
     pub discord: Option<crate::discord::Presence>,
@@ -330,6 +333,7 @@ impl App {
             vts_import: Default::default(),
             detach_on_exit: None,
             tracker_dl: Default::default(),
+            builtin_failed: false,
             mocopi: None,
             mocopi_error: None,
             discord: None,
@@ -594,7 +598,7 @@ impl App {
     /// one, or the nearest installed one.
     pub fn builtin_tracker(&self) -> Option<(PathBuf, PathBuf, i32)> {
         let s = &self.settings;
-        if !s.track_builtin || s.track_backend != tracking::backend::OPENSEEFACE || s.track_type != 0 {
+        if self.builtin_failed || !s.track_builtin || s.track_backend != tracking::backend::OPENSEEFACE || s.track_type != 0 {
             return None;
         }
         let exe = PathBuf::from(&s.tracker_exe);
@@ -605,7 +609,7 @@ impl App {
 
     /// Camera lists come from Media Foundation (true) or from `facetracker.exe` (false).
     pub fn cameras_builtin(&self) -> bool {
-        cfg!(windows) && self.settings.track_builtin && self.settings.track_backend == tracking::backend::OPENSEEFACE && self.settings.track_type == 0
+        cfg!(windows) && !self.builtin_failed && self.settings.track_builtin && self.settings.track_backend == tracking::backend::OPENSEEFACE && self.settings.track_type == 0
     }
 
     pub fn start_tracker(&mut self) {
@@ -624,7 +628,8 @@ impl App {
             fps: self.settings.cam_fps,
             model: builtin.as_ref().map(|b| b.2).unwrap_or(self.settings.track_quality),
             threads: self.settings.track_threads,
-            dcap: self.settings.cam_dcap,
+            // Camera mode numbers differ between the two trackers.
+            dcap: if self.builtin_failed { -1 } else { self.settings.cam_dcap },
             mediapipe: self.settings.track_backend == 1,
             hands: self.settings.track_type >= 1,
             port: if self.settings.track_backend == tracking::backend::PHONE { self.settings.phone_local_port } else { self.settings.track_port },
@@ -699,14 +704,15 @@ impl App {
         if let Some(e) = err {
             // The built-in tracker failed (camera, runtime): go back to facetracker.exe if there is one.
             if was_builtin && Path::new(&self.settings.tracker_exe).is_file() {
-                self.settings.track_builtin = false;
-                self.settings.cam_dcap = -1;
+                self.builtin_failed = true;
                 self.toast(format!("{}: {e}", crate::i18n::tr("Встроенный трекер не запустился, включаю facetracker.exe")));
                 self.start_tracker();
-                self.save();
                 return;
             }
             self.tracker_error = Some(e);
+        } else {
+            // A phone that was unreachable for a moment is back.
+            self.tracker_error = None;
         }
         let Some(t) = &mut self.tracker else { return };
         let nv_cal = t.nv_cal.lock().unwrap().take();
@@ -1579,7 +1585,7 @@ impl App {
         self.fx.clear();
         if on {
             let t = &self.settings.twitch;
-            if t.channel.trim().is_empty() && t.login.is_empty() {
+            if crate::twitch::clean_channel(&t.channel).is_empty() && t.login.is_empty() {
                 self.toast("Twitch: укажите имя канала");
                 self.settings.twitch.enabled = false;
                 return;
@@ -1650,6 +1656,11 @@ impl App {
                     self.twitch_login = None;
                     self.toast(format!("Twitch: вход выполнен как {login}"));
                     self.set_twitch(true);
+                    self.save();
+                }
+                Msg::Tokens { access, refresh } => {
+                    self.settings.twitch.access_token = access;
+                    self.settings.twitch.refresh_token = refresh;
                     self.save();
                 }
                 Msg::AuthFailed(e) => {
@@ -2159,6 +2170,8 @@ impl App {
                     self.api_events.push(("ModelLoadedEvent".into(), serde_json::json!({ "modelLoaded": false, "modelName": a.name, "modelID": a.model_id })));
                 }
                 self.remember_avatar_xf();
+                // A model still loading in the background must not appear afterwards.
+                self.model_job = None;
                 self.avatar = None;
                 self.settings.last_model = None;
                 for it in &mut self.items {
@@ -2292,7 +2305,10 @@ impl App {
                 }
                 None => self.toast("Калибровка: лицо не найдено"),
             },
-            Action::StartTracker => self.start_tracker(),
+            Action::StartTracker => {
+                self.builtin_failed = false;
+                self.start_tracker();
+            }
             Action::StopTracker => {
                 self.tracker = None;
                 self.tracker_error = None;
