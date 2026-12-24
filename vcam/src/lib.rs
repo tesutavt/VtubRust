@@ -1,3 +1,5 @@
+#![cfg(windows)]
+
 //! rigrs virtual camera — a Media Foundation media source that the Windows 11 Frame Server
 //! loads for a virtual camera created with `MFCreateVirtualCamera`.
 //!
