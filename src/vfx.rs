@@ -20,7 +20,6 @@ pub enum Kind {
     Int,
     Bool,
     Color,
-    Text,
     Item,
 }
 
@@ -162,7 +161,7 @@ pub fn set_from_str(v: &mut Values, c: &ConfDef, s: &str) -> bool {
             }
             None => false,
         },
-        Kind::Text | Kind::Item => {
+        Kind::Item => {
             v.insert(c.id.into(), Val::Text(s.to_string()));
             true
         }
@@ -211,7 +210,7 @@ pub fn pack(v: &Values, d: &Def) -> Vec<f32> {
 
 /// Image files used by an effect (Text/Item configs): up to 3.
 pub fn textures(v: &Values, d: &Def) -> Vec<String> {
-    d.configs.iter().filter(|c| matches!(c.kind, Kind::Text | Kind::Item)).map(|c| get_text(v, c)).take(3).collect()
+    d.configs.iter().filter(|c| c.kind == Kind::Item).map(|c| get_text(v, c)).take(3).collect()
 }
 
 /// ModelGlitch strengths (explode, wiggle, pulse) — applied to the model vertices, not as a pass.
@@ -324,12 +323,6 @@ fn image_view(gpu: &Gpu, rgba: Vec<u8>, w: u32, h: u32) -> wgpu::TextureView {
             &rgba,
         )
         .create_view(&Default::default())
-}
-
-/// One active pass of the frame.
-pub struct Pass {
-    pub effect: usize,
-    pub textures: Vec<String>,
 }
 
 impl Renderer {

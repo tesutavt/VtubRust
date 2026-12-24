@@ -1442,7 +1442,7 @@ fn vfx_edit_dialog(app: &mut App, ctx: &Context, idx: usize) {
                                     changed = true;
                                 }
                             }
-                            Kind::Text | Kind::Item => {
+                            Kind::Item => {
                                 let cur = crate::vfx::get_text(v, c);
                                 egui::ComboBox::from_id_salt(c.id).selected_text(if cur.is_empty() { tr("картинка не выбрана").to_string() } else { cur.clone() }).width(260.0).height(360.0).show_ui(ui, |ui| {
                                     if ui.selectable_label(cur.is_empty(), tr("(нет)")).clicked() {

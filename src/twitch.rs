@@ -235,7 +235,6 @@ pub struct ChatMsg {
     pub mod_: bool,
     pub vip: bool,
     pub artist: bool,
-    pub first_msg: bool,
 }
 
 impl ChatMsg {
@@ -317,9 +316,7 @@ pub struct Twitch {
     /// Third-party emotes: code → (url, source: 0 BTTV, 1 7TV, 2 FFZ; +10 = global).
     pub third_party: HashMap<String, (String, u8)>,
     pub rewards: Vec<Reward>,
-    pub device: Option<(String, String)>,
     pub recent: std::collections::VecDeque<String>,
-    pub started: Instant,
 }
 
 fn tag_map(tags: &str) -> HashMap<&str, String> {
@@ -430,7 +427,6 @@ fn chat_from_tags(tags: &HashMap<&str, String>, prefix: &str, text: &str) -> Cha
         mod_: tags.get("mod").map(|s| s == "1").unwrap_or(false),
         vip: tags.contains_key("vip") || has_badge(&badges, "vip"),
         artist: has_badge(&badges, "artist-badge"),
-        first_msg: tags.get("first-msg").map(|s| s == "1").unwrap_or(false),
     }
 }
 
@@ -843,9 +839,7 @@ impl Twitch {
             room_id: String::new(),
             third_party: HashMap::new(),
             rewards: Vec::new(),
-            device: None,
             recent: Default::default(),
-            started: Instant::now(),
         }
     }
 

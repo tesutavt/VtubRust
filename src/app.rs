@@ -25,7 +25,6 @@ pub enum Action {
     UnloadModel,
     AddModelFolder(PathBuf),
     AddItem(ItemEntry),
-    AddItemFile(PathBuf),
     /// Spawns an item with the one-time setup from the item dialog.
     SpawnItem(crate::ui_items::ItemSetup),
     /// "Create Live2D item from model": copies the current model into the Items folder.
@@ -33,10 +32,8 @@ pub enum Action {
     RemoveItem(u64),
     ClearItems,
     SetBackground(Background),
-    Screenshot { transparent: bool },
     SaveScene(String),
     LoadScene(String),
-    ToggleScene(String),
     SetApi(bool),
     SetTwitch(bool),
     DeleteScene(String),
@@ -46,8 +43,6 @@ pub enum Action {
     RefreshCameras,
     Rescan,
     ReloadCore,
-    ToggleExpression(String),
-    ResetExpressions,
     SetSpout(bool),
     SetNdi(bool),
     SetVcam(bool),
@@ -60,7 +55,6 @@ pub enum Action {
     SetLightWindow(String),
     OpenUrl(String),
     SetIdle(Option<String>),
-    ResetModelPosition,
     OpenDataFolder,
     NewInstance,
     ResetSettings,
@@ -2236,11 +2230,6 @@ impl App {
                     self.toast("Сначала загрузите модель");
                 }
             }
-            Action::AddItemFile(p) => {
-                if let Some(id) = self.add_item(&p) {
-                    self.ui.selected = Some(id);
-                }
-            }
             Action::RemoveItem(id) => {
                 if let Some(src) = self.items.iter().find(|i| i.id == id).map(|i| i.source.clone()) {
                     if src.to_string_lossy().ends_with(".model3.json") {
@@ -2259,7 +2248,6 @@ impl App {
                 self.set_background(b);
                 self.save();
             }
-            Action::Screenshot { transparent } => self.ui.screenshot = Some(transparent),
             Action::SaveScene(name) => {
                 let items = self.saved_items().into_iter().map(|mut s| {
                     s.scene = None;
@@ -2275,10 +2263,6 @@ impl App {
                 if !self.scene_loaded(&name) {
                     self.toggle_scene(&name, 0.0);
                 }
-            }
-            Action::ToggleScene(name) => {
-                let name = name.trim_end_matches(".json").to_string();
-                self.toggle_scene(&name, 0.0);
             }
             Action::SetApi(on) => {
                 self.set_api(on);
@@ -2327,20 +2311,6 @@ impl App {
                 }
                 self.rescan();
                 self.save();
-            }
-            Action::ToggleExpression(file) => {
-                if let Some(a) = &mut self.avatar {
-                    if let Some(e) = a.expressions.iter_mut().find(|e| e.file == file || e.name == file) {
-                        e.active = !e.active;
-                    }
-                }
-            }
-            Action::ResetExpressions => {
-                if let Some(a) = &mut self.avatar {
-                    for e in &mut a.expressions {
-                        e.active = false;
-                    }
-                }
             }
             Action::SetSpout(on) => {
                 self.set_spout(on);
@@ -2418,12 +2388,6 @@ impl App {
                     let key = a.model3.to_string_lossy().into_owned();
                     self.settings.idle_override.insert(key, f.unwrap_or_default());
                     self.save();
-                }
-            }
-            Action::ResetModelPosition => {
-                let (vw, vh) = self.viewport();
-                if let Some(a) = &mut self.avatar {
-                    a.fit(vw, vh, 0.9);
                 }
             }
             Action::OpenDataFolder => {

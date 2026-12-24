@@ -11,8 +11,6 @@ use serde::Deserialize;
 #[serde(rename_all = "PascalCase")]
 pub struct Model3 {
     pub file_references: Model3Files,
-    #[serde(default)]
-    pub groups: Vec<Model3Group>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -60,17 +58,6 @@ pub struct Exp3Param {
 #[serde(rename_all = "PascalCase")]
 pub struct Model3Motion {
     pub file: String,
-}
-
-#[derive(Deserialize, Debug)]
-#[serde(rename_all = "PascalCase")]
-pub struct Model3Group {
-    #[serde(default)]
-    pub target: String,
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub ids: Vec<String>,
 }
 
 // ---------------------------------------------------------------- physics3.json
@@ -154,8 +141,6 @@ pub struct PhysicsOutput {
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "PascalCase")]
 pub struct PhysicsVertex {
-    #[serde(default)]
-    pub position: JVec2,
     pub mobility: f32,
     pub delay: f32,
     pub acceleration: f32,

@@ -244,7 +244,6 @@ pub fn test(app: &mut App, dropper: bool) {
         mod_: true,
         vip: false,
         artist: false,
-        first_msg: false,
     };
     let (d, c) = (app.settings.twitch.dropper.enabled, app.settings.twitch.chat.enabled);
     app.settings.twitch.dropper.enabled = dropper;

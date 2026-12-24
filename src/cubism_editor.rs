@@ -15,7 +15,6 @@ pub enum Msg {
     Token(String),
     EditMode(String),
     Exported(String),
-    Log(String),
 }
 
 pub struct Editor {
@@ -74,7 +73,6 @@ impl Editor {
                     };
                 }
                 Msg::EditMode(m) => self.edit_mode = m.clone(),
-                Msg::Log(s) => self.status = s.clone(),
                 _ => {}
             }
             out.push(m);

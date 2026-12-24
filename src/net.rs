@@ -508,7 +508,6 @@ pub struct Peer {
     params: Vec<f32>,
     xf: Option<Xform>,
     last_state: Option<Instant>,
-    joined: bool,
     /// Bytes still queued for upload to this participant (host only).
     pub uploading: u64,
 }
@@ -533,7 +532,6 @@ impl Peer {
             params: Vec::new(),
             xf: None,
             last_state: None,
-            joined: true,
             uploading: 0,
         }
     }
@@ -727,10 +725,6 @@ impl Session {
             self.rate = [(s - self.rate_mark.1) as f32 * 8.0 / 1000.0 / el, (r - self.rate_mark.2) as f32 * 8.0 / 1000.0 / el];
             self.rate_mark = (Instant::now(), s, r);
         }
-    }
-
-    pub fn ended(&self) -> Option<&str> {
-        self.ended.as_deref()
     }
 
     pub fn participant_count(&self) -> usize {
@@ -1244,16 +1238,6 @@ impl Session {
         v
     }
 
-    pub fn asset_state(&self, id: Option<u64>) -> &'static str {
-        let Some(id) = id else { return "" };
-        match self.assets.get(&id) {
-            Some(a) if a.failed.is_some() => "error",
-            Some(a) if a.dir.is_some() => "ready",
-            Some(a) if a.complete => "unpacking",
-            Some(a) if a.filled > 0 => "downloading",
-            _ => "waiting",
-        }
-    }
 }
 
 fn verify(data: &[u8], id: u64) -> bool {

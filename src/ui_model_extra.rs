@@ -10,10 +10,6 @@ use crate::ui::{section, toggle};
 
 #[derive(Default)]
 pub struct ModelExtraState {
-    pub filter: String,
-    pub group: Option<usize>,
-    pub group_name: String,
-    pub add_by: String,
     pub copy_from: Option<usize>,
     pub copy: [bool; 8],
     pub rename: bool,

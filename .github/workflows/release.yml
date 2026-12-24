@@ -48,7 +48,9 @@ jobs:
           $ver = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
           $dir = "VtubRust-v$ver-windows-x64"
           New-Item -ItemType Directory -Force $dir | Out-Null
-          Copy-Item target/release/rigrs.exe, target/release/rigrs_vcam.dll, LICENSE, README.md, dist/START_HERE.txt, dist/THIRD_PARTY.txt $dir
+          Copy-Item target/release/VtubeReact.exe, target/release/rigrs_vcam.dll, LICENSE, README.md, dist/START_HERE.txt, dist/THIRD_PARTY.txt $dir
+          # Keep the old filename in update archives so existing installations can update in place.
+          Copy-Item target/release/VtubeReact.exe (Join-Path $dir "rigrs.exe")
           # Built-in face tracker: ONNX Runtime (MIT) and the default OpenSeeFace models (BSD-2-Clause).
           $ort = "1.17.3"
           Invoke-WebRequest "https://github.com/microsoft/onnxruntime/releases/download/v$ort/onnxruntime-win-x64-$ort.zip" -OutFile ort.zip
@@ -101,7 +103,8 @@ jobs:
           ver=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
           dir="VtubRust-v${ver}-linux-x64"
           mkdir -p "$dir"
-          cp target/release/rigrs LICENSE README.md dist/START_HERE.txt dist/THIRD_PARTY.txt "$dir/"
+          cp target/release/VtubeReact "$dir/rigrs"
+          cp LICENSE README.md dist/START_HERE.txt dist/THIRD_PARTY.txt "$dir/"
           ort="1.17.3"
           curl -L "https://github.com/microsoft/onnxruntime/releases/download/v${ort}/onnxruntime-linux-x64-${ort}.tgz" -o ort.tgz
           mkdir -p ort

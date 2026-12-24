@@ -4,6 +4,12 @@ version = "0.5.2"
 edition = "2021"
 description = "Lightweight Live2D (Cubism 4/5) face-tracked avatar viewer - educational, independent re-implementation"
 license = "MIT"
+autobins = false
+build = "build.rs"
+
+[[bin]]
+name = "VtubeReact"
+path = "src/main.rs"
 
 [workspace]
 members = [".", "vcam"]
@@ -31,6 +37,9 @@ zip = { version = "2.2.0", default-features = false, features = ["deflate"] }
 flate2 = "1"
 tar = "0.4"
 symphonia = { version = "0.5", default-features = false, features = ["wav", "pcm", "mp3", "ogg", "vorbis"] }
+
+[build-dependencies]
+winresource = "0.1.34"
 
 [target.'cfg(windows)'.dependencies]
 hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }

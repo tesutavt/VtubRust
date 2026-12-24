@@ -1,7 +1,7 @@
 VtubRust (rigrs): quick start
 =============================
 
-1. Unzip the archive into any folder and run rigrs.exe.
+1. Unzip the archive into any folder and run VtubeReact.exe.
    Language: Settings (gear) -> General -> "Язык / Language" -> English.
 
 2. Live2D core (Live2DCubismCore.dll):

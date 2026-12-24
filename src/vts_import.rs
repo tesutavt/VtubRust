@@ -48,6 +48,7 @@ fn walk(dir: &Path, out: &mut Vec<(PathBuf, u64)>) {
 }
 
 /// Size of the library that `copy` would look at (for the UI).
+#[cfg(test)]
 pub fn library_size(assets: &Path) -> (u64, u64) {
     let mut files = Vec::new();
     for f in FOLDERS {

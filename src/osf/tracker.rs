@@ -356,6 +356,7 @@ impl FeatureExtractor {
 /// Result for one frame.
 #[derive(Clone, Debug)]
 pub struct Face {
+    #[cfg(test)]
     pub conf: f32,
     /// 66 face landmarks + 2 pupils as (row, column, confidence).
     pub lms: [[f32; 3]; 68],
@@ -595,7 +596,7 @@ impl Tracker {
 
     /// Head pose, 3D points, features.
     fn estimate(&mut self, conf: f32, lms: &[[f32; 3]; 68]) -> Face {
-        let mut face = Face { conf, lms: *lms, success: false, pnp_error: 99999.0, euler: [0.0; 3], translation: [0.0; 3], quaternion: [0.0; 4], eye_blink: self.eye_blink, features: self.current_features };
+        let mut face = Face { #[cfg(test)] conf, lms: *lms, success: false, pnp_error: 99999.0, euler: [0.0; 3], translation: [0.0; 3], quaternion: [0.0; 4], eye_blink: self.eye_blink, features: self.current_features };
         let obj: Vec<V3> = CONTOUR.iter().map(|&i| FACE_3D[i]).collect();
         let img: Vec<[f64; 2]> = CONTOUR.iter().map(|&i| [lms[i][0] as f64, lms[i][1] as f64]).collect();
         let (r0, t0) = match self.rotation {

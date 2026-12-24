@@ -119,8 +119,6 @@ mod win {
 
     pub struct Sender {
         pub name: String,
-        pub w: u32,
-        pub h: u32,
         _device: ID3D11Device,
         ctx: ID3D11DeviceContext,
         tex: ID3D11Resource,
@@ -207,8 +205,6 @@ mod win {
                 }
                 Ok(Sender {
                     name: name.to_string(),
-                    w,
-                    h,
                     _device: device,
                     ctx,
                     tex: tex.cast()?,
@@ -257,7 +253,7 @@ pub enum Sink {
     #[cfg(windows)]
     Spout(win::Sender),
     Ndi(crate::ndi::NdiSender),
-    Vcam(crate::vcam::Writer, crate::vcam::Camera, bool),
+    Vcam { writer: crate::vcam::Writer, _camera: crate::vcam::Camera, bgra: bool },
 }
 
 /// Off-screen video output (Spout2 or NDI): avatar + items on a transparent background,
@@ -319,14 +315,14 @@ impl VideoOut {
 
     pub fn vcam(gpu: &Gpu, mirror: bool) -> Result<VideoOut> {
         let cam = crate::vcam::Camera::start()?;
-        let mut v = Self::with_sink(gpu, Sink::Vcam(crate::vcam::Writer::new(), cam, gpu.is_bgra()), crate::vcam::WIDTH, crate::vcam::HEIGHT, mirror);
+        let mut v = Self::with_sink(gpu, Sink::Vcam { writer: crate::vcam::Writer::new(), _camera: cam, bgra: gpu.is_bgra() }, crate::vcam::WIDTH, crate::vcam::HEIGHT, mirror);
         v.with_bg = true;
         Ok(v)
     }
 
     /// Virtual camera: is some program currently reading frames?
     pub fn vcam_connected(&self) -> bool {
-        matches!(&self.sink, Sink::Vcam(w, _, _) if w.connected)
+        matches!(&self.sink, Sink::Vcam { writer, .. } if writer.connected)
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -395,7 +391,7 @@ impl VideoOut {
                     #[cfg(windows)]
                     Sink::Spout(sender) => sender.send(&data, padded_row(w)),
                     Sink::Ndi(n) => n.send(&data, w, h, padded_row(w)),
-                    Sink::Vcam(wr, _, bgra) => wr.write(&data, padded_row(w) as usize, *bgra),
+                    Sink::Vcam { writer, bgra, .. } => writer.write(&data, padded_row(w) as usize, *bgra),
                 }
                 drop(data);
                 self.frames_sent += 1;

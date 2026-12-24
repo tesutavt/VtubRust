@@ -78,7 +78,6 @@ pub struct ApiServer {
     stop: Arc<AtomicBool>,
     pub port: u16,
     pub requests: u64,
-    pub instance_id: String,
     pub started: Instant,
     last_test: Instant,
     last_moved: Option<(f32, f32, f32, f32)>,
@@ -175,7 +174,6 @@ impl ApiServer {
             stop,
             port,
             requests: 0,
-            instance_id,
             started: Instant::now(),
             last_test: Instant::now(),
             last_moved: None,
@@ -1048,7 +1046,7 @@ fn input_parameters(app: &App) -> Value {
     let custom: Vec<Value> = app
         .api_custom
         .values()
-        .map(|p| json!({ "name": p.name, "addedBy": p.added_by, "value": p.value, "min": p.min, "max": p.max, "defaultValue": p.default }))
+        .map(|p| json!({ "name": p.name, "addedBy": p.added_by, "explanation": p.explanation, "value": p.value, "min": p.min, "max": p.max, "defaultValue": p.default }))
         .collect();
     let a = app.avatar.as_ref();
     json!({
@@ -1063,7 +1061,7 @@ fn find_input(app: &App, name: &str) -> Option<Value> {
         return Some(json!({ "name": name, "addedBy": "VTube Studio", "value": app.inputs[i], "min": mn, "max": mx, "defaultValue": df }));
     }
     if let Some(p) = app.api_custom.get(name) {
-        return Some(json!({ "name": p.name, "addedBy": p.added_by, "value": p.value, "min": p.min, "max": p.max, "defaultValue": p.default }));
+        return Some(json!({ "name": p.name, "addedBy": p.added_by, "explanation": p.explanation, "value": p.value, "min": p.min, "max": p.max, "defaultValue": p.default }));
     }
     if let (Some(v), Some((mn, mx))) = (crate::mocopi::value(name), crate::mocopi::range_of(name)) {
         return Some(json!({ "name": name, "addedBy": "VTube Studio", "value": v, "min": mn, "max": mx, "defaultValue": 0.0 }));
@@ -1594,7 +1592,6 @@ fn post_processing_list(app: &App, d: &Value) -> Res {
                             Kind::Int => ("Int", 1),
                             Kind::Bool => ("Bool", 2),
                             Kind::Color => ("Color", 3),
-                            Kind::Text => ("String", 4),
                             Kind::Item => ("SceneItem", 5),
                         };
                         let col = if is == 3 { crate::vfx::color_hex(crate::vfx::get_color(vals, c)) } else { String::new() };

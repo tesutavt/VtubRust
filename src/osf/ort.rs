@@ -46,7 +46,6 @@ pub struct Runtime {
     api: *const *const c_void,
     env: *mut c_void,
     mem: *mut c_void,
-    pub version: String,
 }
 
 // The API table is immutable and ONNX Runtime objects are thread-safe for our use
@@ -82,7 +81,7 @@ impl Runtime {
             }
             let version = CStr::from_ptr(((*base).get_version)()).to_string_lossy().into_owned();
             let api = [8u32, 7, 6, 5, 4].iter().map(|v| ((*base).get_api)(*v)).find(|p| !p.is_null()).ok_or_else(|| anyhow!("onnxruntime {version} is too old"))?;
-            let mut rt = Runtime { _lib: lib, api, env: null_mut(), mem: null_mut(), version };
+            let mut rt = Runtime { _lib: lib, api, env: null_mut(), mem: null_mut() };
             let create_env: unsafe extern "system" fn(i32, *const c_char, *mut *mut c_void) -> Status = rt.f(CREATE_ENV);
             let name = CString::new("rigrs").unwrap();
             // Logging level 3 = errors only.
@@ -139,7 +138,6 @@ impl Drop for Session {
 }
 
 pub struct Output {
-    pub shape: Vec<usize>,
     pub data: Vec<f32>,
 }
 
@@ -206,7 +204,7 @@ impl Session {
         if ptr.is_null() {
             bail!("empty output tensor");
         }
-        Ok(Output { shape, data: std::slice::from_raw_parts(ptr as *const f32, len).to_vec() })
+        Ok(Output { data: std::slice::from_raw_parts(ptr as *const f32, len).to_vec() })
     }
 }
 

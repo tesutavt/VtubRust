@@ -912,7 +912,6 @@ pub const USB_TETHER_PHONES: [&str; 3] = ["172.20.10.1", "192.168.42.129", "192.
 pub struct NetIf {
     pub ip: std::net::Ipv4Addr,
     pub prefix: u8,
-    pub name: String,
     /// VPN / virtual adapter (Radmin, ZeroTier, Tailscale, Hyper-V, VirtualBox, ...).
     pub virtual_: bool,
 }
@@ -985,7 +984,7 @@ pub fn interfaces() -> Vec<NetIf> {
                 if ip.is_loopback() || ip.is_link_local() || ip.is_unspecified() {
                     continue;
                 }
-                out.push(NetIf { ip, prefix: u.OnLinkPrefixLength, name: fname.clone(), virtual_: is_virtual_name(&desc) || is_virtual_name(&fname) });
+                out.push(NetIf { ip, prefix: u.OnLinkPrefixLength, virtual_: is_virtual_name(&desc) || is_virtual_name(&fname) });
             }
         }
         break;
@@ -999,7 +998,7 @@ pub fn interfaces() -> Vec<NetIf> {
     local_ips_probe()
         .into_iter()
         .filter_map(|s| s.parse().ok())
-        .map(|ip| NetIf { ip, prefix: 24, name: String::new(), virtual_: false })
+        .map(|ip| NetIf { ip, prefix: 24, virtual_: false })
         .collect()
 }
 
@@ -1331,10 +1330,10 @@ mod phone_tests {
     fn network_interfaces() {
         let ifs = interfaces();
         for i in &ifs {
-            println!("IF {} /{} bcast {} virtual={} hosts={} name={}", i.ip, i.prefix, i.broadcast(), i.virtual_, i.hosts().len(), i.name);
+            println!("IF {} /{} bcast {} virtual={} hosts={}", i.ip, i.prefix, i.broadcast(), i.virtual_, i.hosts().len());
         }
         assert!(!ifs.is_empty(), "no network interfaces found");
-        let t = NetIf { ip: "192.168.1.37".parse().unwrap(), prefix: 24, name: String::new(), virtual_: false };
+        let t = NetIf { ip: "192.168.1.37".parse().unwrap(), prefix: 24, virtual_: false };
         assert_eq!(t.broadcast().to_string(), "192.168.1.255");
         assert_eq!(t.hosts().len(), 253);
     }
