@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://tester.kappa.lol/zKGSn.png" width="300" alt="VtubRust logo"/>
+<img src="screenshots/егшгшеншгнгн.png" width="300" alt="VtubRust logo"/>
 
 # ✨ VtubRust
 
