@@ -58,7 +58,6 @@ pub struct UiState {
     /// Item picker rows, built once when the picker opens.
     pub picker_rows: Option<Vec<crate::ui_items::PickRow>>,
     drag: Option<Drag>,
-    recording: Option<usize>,
     scene_name: String,
     motions_cache: Option<(PathBuf, Vec<String>)>,
     scroll_req: Option<f32>,
@@ -112,7 +111,6 @@ impl Default for UiState {
             thumb_loader: None,
             picker_rows: None,
             drag: None,
-            recording: None,
             scene_name: String::new(),
             motions_cache: None,
             scroll_req: None,
@@ -213,7 +211,7 @@ pub(crate) fn round_button(ui: &mut egui::Ui, icon: &str, color: Color32, radius
     p.circle_filled(rect.center() + Vec2::new(0.0, 2.0), radius, Color32::from_black_alpha(50));
     p.circle_filled(rect.center(), radius, c);
     if active {
-        p.circle_stroke(rect.center(), radius - 2.0, Stroke::new(3.0, Color32::WHITE));
+        p.circle_stroke(rect.center(), radius - 2.0, Stroke::new(3.0_f32, Color32::WHITE));
     }
     p.text(rect.center(), Align2::CENTER_CENTER, icon, FontId::proportional(radius * 0.95), Color32::WHITE);
     resp.on_hover_text(tr(tip))
@@ -370,7 +368,7 @@ pub fn run(app: &mut App, ctx: &Context) {
             let sx = mon[0] as f32 + g[0] * (mon[2] - mon[0]) as f32 - wp.x as f32;
             let sy = mon[1] as f32 + g[1] * (mon[3] - mon[1]) as f32 - wp.y as f32;
             let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("gaze")));
-            p.circle_stroke(Pos2::new(sx / ppp, sy / ppp), 14.0, Stroke::new(3.0, Color32::from_rgb(240, 70, 80)));
+            p.circle_stroke(Pos2::new(sx / ppp, sy / ppp), 14.0, Stroke::new(3.0_f32, Color32::from_rgb(240, 70, 80)));
         }
     }
     crate::ui_hotkeys::screen_buttons(app, ctx);
@@ -1024,26 +1022,6 @@ fn soon_badge(ui: &mut egui::Ui) {
     ui.label(RichText::new(tr(" в разработке ")).small().color(Color32::WHITE).background_color(Color32::from_rgb(236, 96, 128)));
 }
 
-/// Card for a feature that is not implemented yet: same layout, disabled controls.
-fn stub_card(ui: &mut egui::Ui, title: &str, toggles: &[&str], status: &str) {
-    section(ui, title, |ui| {
-        soon_badge(ui);
-        ui.add_enabled_ui(false, |ui| {
-            for t in toggles {
-                let mut off = false;
-                toggle(ui, &mut off, t);
-            }
-        });
-        if !status.is_empty() {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(tr("Статус:")).strong().color(TEXT));
-                status_dot(ui, Color32::GRAY);
-                ui.label(RichText::new(tr(status)).color(TEXT));
-            });
-        }
-    });
-}
-
 fn tab_icon(ui: &mut egui::Ui, icon: &str, selected: bool, tip: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(52.0), Sense::click());
     let p = ui.painter();
@@ -1154,12 +1132,12 @@ fn mouse_grid(ui: &mut egui::Ui, x: f32, y: f32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(170.0, 156.0), Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, 6.0, Color32::from_rgb(226, 234, 248));
-    p.rect_stroke(rect, 6.0, Stroke::new(1.5, Color32::from_rgb(60, 70, 90)));
+    p.rect_stroke(rect, 6.0, Stroke::new(1.5_f32, Color32::from_rgb(60, 70, 90)));
     for i in 1..10 {
         let fx = rect.left() + rect.width() * i as f32 / 10.0;
         let fy = rect.top() + rect.height() * i as f32 / 10.0;
-        p.line_segment([Pos2::new(fx, rect.top()), Pos2::new(fx, rect.bottom())], Stroke::new(1.0, Color32::WHITE));
-        p.line_segment([Pos2::new(rect.left(), fy), Pos2::new(rect.right(), fy)], Stroke::new(1.0, Color32::WHITE));
+        p.line_segment([Pos2::new(fx, rect.top()), Pos2::new(fx, rect.bottom())], Stroke::new(1.0_f32, Color32::WHITE));
+        p.line_segment([Pos2::new(rect.left(), fy), Pos2::new(rect.right(), fy)], Stroke::new(1.0_f32, Color32::WHITE));
     }
     let dot = Pos2::new(
         egui::lerp(rect.left() + 5.0..=rect.right() - 5.0, (x + 1.0) / 2.0),
@@ -2055,9 +2033,9 @@ fn camera_preview(app: &mut App, ctx: &Context, e: f32) {
                 for hand in h.hands.iter().flatten() {
                     let pt = |i: usize| norm(hand.pts[i][0], hand.pts[i][1]);
                     for &(a, b) in BONES.iter() {
-                        p.line_segment([pt(a), pt(b)], Stroke::new(2.0, Color32::from_rgb(90, 190, 120)));
+                        p.line_segment([pt(a), pt(b)], Stroke::new(2.0_f32, Color32::from_rgb(90, 190, 120)));
                     }
-                    p.line_segment([pt(19), pt(20)], Stroke::new(2.0, Color32::from_rgb(90, 190, 120)));
+                    p.line_segment([pt(19), pt(20)], Stroke::new(2.0_f32, Color32::from_rgb(90, 190, 120)));
                     for i in 0..21 {
                         p.circle_filled(pt(i), 3.0, Color32::from_rgb(40, 160, 90));
                     }
@@ -2078,7 +2056,7 @@ fn camera_preview(app: &mut App, ctx: &Context, e: f32) {
                     Pos2::new(off.x + x * s, off.y + l[1] * s)
                 };
                 let p = ui.painter();
-                let line = Stroke::new(1.5, Color32::from_rgb(60, 150, 230));
+                let line = Stroke::new(1.5_f32, Color32::from_rgb(60, 150, 230));
                 for &(a, b, closed) in FACE_LINES {
                     for i in a..b {
                         p.line_segment([pt(i), pt(i + 1)], line);
@@ -2263,9 +2241,9 @@ fn camera_tab(app: &mut App, ui: &mut egui::Ui) {
             let (r, _) = ui.allocate_exact_size(Vec2::new(96.0, 60.0), Sense::hover());
             let p = ui.painter();
             p.rect_filled(r, 2.0, Color32::from_rgb(220, 230, 245));
-            p.rect_stroke(r, 2.0, Stroke::new(1.0, Color32::from_rgb(60, 60, 70)));
-            p.line_segment([Pos2::new(r.center().x, r.top()), Pos2::new(r.center().x, r.bottom())], Stroke::new(0.5, Color32::GRAY));
-            p.line_segment([Pos2::new(r.left(), r.center().y), Pos2::new(r.right(), r.center().y)], Stroke::new(0.5, Color32::GRAY));
+            p.rect_stroke(r, 2.0, Stroke::new(1.0_f32, Color32::from_rgb(60, 60, 70)));
+            p.line_segment([Pos2::new(r.center().x, r.top()), Pos2::new(r.center().x, r.bottom())], Stroke::new(0.5_f32, Color32::GRAY));
+            p.line_segment([Pos2::new(r.left(), r.center().y), Pos2::new(r.right(), r.center().y)], Stroke::new(0.5_f32, Color32::GRAY));
             if let Some(g) = st.gaze {
                 p.circle_filled(Pos2::new(r.left() + g[0].clamp(0.0, 1.0) * r.width(), r.top() + g[1].clamp(0.0, 1.0) * r.height()), 3.0, Color32::from_rgb(240, 70, 80));
             }
@@ -2435,7 +2413,7 @@ fn camera_tab(app: &mut App, ui: &mut egui::Ui) {
             let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 120.0), Sense::hover());
             let p = ui.painter();
             p.rect_filled(r, 4.0, Color32::from_rgb(230, 205, 210));
-            p.rect_stroke(r, 4.0, Stroke::new(1.5, Color32::from_rgb(60, 60, 70)));
+            p.rect_stroke(r, 4.0, Stroke::new(1.5_f32, Color32::from_rgb(60, 60, 70)));
             let s = &app.light_sample;
             if mode == 3 {
                 let c = app.settings.light_color;
@@ -2575,7 +2553,7 @@ fn camera_tab(app: &mut App, ui: &mut egui::Ui) {
             let c = Pos2::new(ui.max_rect().right() - 18.0, ui.min_rect().top() + 16.0);
             let col = if rec && (ui.input(|i| i.time) * 2.0) as i64 % 2 == 0 { Color32::from_rgb(235, 60, 70) } else { Color32::from_rgb(222, 222, 228) };
             ui.painter().circle_filled(c, 16.0, col);
-            ui.painter().circle_stroke(c, 16.0, Stroke::new(1.0, Color32::from_rgb(190, 190, 196)));
+            ui.painter().circle_stroke(c, 16.0, Stroke::new(1.0_f32, Color32::from_rgb(190, 190, 196)));
         }
         ui.add_enabled_ui(!rec, |ui| {
             toggle(ui, &mut app.settings.rec_physics, tr("Запись параметров физики"));
@@ -2636,7 +2614,7 @@ fn io_diagram(ui: &mut egui::Ui, r: &mut Rule, in_val: f32, out_val: Option<f32>
             y += 6.0;
         }
     }
-    let line = Stroke::new(1.6, Color32::from_rgb(50, 50, 56));
+    let line = Stroke::new(1.6_f32, Color32::from_rgb(50, 50, 56));
     let in_hi_y = top + 14.0;
     let in_lo_y = bot - 14.0;
     let (out_hi_y, out_lo_y) = (top - 4.0, bot + 4.0);

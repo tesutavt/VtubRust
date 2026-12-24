@@ -14,7 +14,6 @@ use std::time::Duration;
 use anyhow::{anyhow, bail, Context, Result};
 
 pub const LICENSE_URL: &str = "https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html";
-pub const SDK_PAGE: &str = "https://www.live2d.com/en/sdk/download/native/";
 /// Known SDK releases, newest first (the URL contains the version).
 const VERSIONS: [&str; 4] = ["5-r.4.1", "5-r.4", "5-r.3", "5-r.1"];
 

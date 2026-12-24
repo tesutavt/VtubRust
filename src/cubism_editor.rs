@@ -119,7 +119,7 @@ type Ws = tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::T
 
 fn session(ws: &mut Ws, token: &mut String, tx: &Sender<Msg>, stop: &AtomicBool, params: &Mutex<Option<Vec<(String, f32)>>>) {
     let mut id = 1u64;
-    let mut send = |ws: &mut Ws, m: &str, d: Value, id: &mut u64| -> bool {
+    let send = |ws: &mut Ws, m: &str, d: Value, id: &mut u64| -> bool {
         *id += 1;
         ws.send(tungstenite::Message::Text(msg(m, d, *id).into())).is_ok()
     };

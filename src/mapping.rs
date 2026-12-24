@@ -50,12 +50,10 @@ pub mod input {
     pub const HAND_LEFT_FINGER_2: usize = 40;
     pub const HAND_LEFT_FINGER_3: usize = 41;
     pub const HAND_LEFT_FINGER_4: usize = 42;
-    pub const HAND_LEFT_FINGER_5: usize = 43;
     pub const HAND_RIGHT_FINGER_1: usize = 44;
     pub const HAND_RIGHT_FINGER_2: usize = 45;
     pub const HAND_RIGHT_FINGER_3: usize = 46;
     pub const HAND_RIGHT_FINGER_4: usize = 47;
-    pub const HAND_RIGHT_FINGER_5: usize = 48;
     pub const VOICE_FREQUENCY: usize = 49;
     pub const VOICE_VOLUME: usize = 50;
     pub const VOICE_VOLUME_PLUS_MOUTH_OPEN: usize = 51;

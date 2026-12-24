@@ -283,12 +283,6 @@ impl Feature {
     }
 }
 
-/// Feature order of the tracker packet.
-pub const FEATURE_NAMES: [&str; 14] = [
-    "eye_l", "eye_r", "eyebrow_steepness_l", "eyebrow_updown_l", "eyebrow_quirk_l", "eyebrow_steepness_r", "eyebrow_updown_r", "eyebrow_quirk_r",
-    "mouth_corner_updown_l", "mouth_corner_inout_l", "mouth_corner_updown_r", "mouth_corner_inout_r", "mouth_open", "mouth_wide",
-];
-
 struct FeatureExtractor {
     f: Vec<Feature>,
 }

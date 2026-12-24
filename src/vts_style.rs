@@ -15,7 +15,6 @@ pub const TRACK: Color32 = Color32::from_rgb(236, 242, 250);
 pub const TEXT: Color32 = Color32::from_rgb(60, 60, 66);
 pub const MUTED: Color32 = Color32::from_rgb(150, 150, 160);
 pub const RADIO_OFF: Color32 = Color32::from_rgb(214, 220, 238);
-pub const PINK: Color32 = Color32::from_rgb(218, 96, 120);
 
 /// Style for everything inside a settings card: fields and plain widgets look like VTS
 /// input boxes; selection is VTS blue.
@@ -23,17 +22,17 @@ pub fn apply(style: &mut egui::Style) {
     let v = &mut style.visuals;
     v.extreme_bg_color = FIELD;
     v.selection.bg_fill = BLUE;
-    v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
+    v.selection.stroke = Stroke::new(1.0_f32, Color32::WHITE);
     v.hyperlink_color = BLUE;
     for (w, fill) in [(&mut v.widgets.inactive, FIELD), (&mut v.widgets.hovered, Color32::from_rgb(228, 236, 248)), (&mut v.widgets.active, Color32::from_rgb(214, 226, 244))] {
         w.weak_bg_fill = fill;
         w.bg_fill = fill;
-        w.bg_stroke = Stroke::new(1.0, FIELD_EDGE);
+        w.bg_stroke = Stroke::new(1.0_f32, FIELD_EDGE);
         w.rounding = 4.0.into();
-        w.fg_stroke = Stroke::new(1.0, TEXT);
+        w.fg_stroke = Stroke::new(1.0_f32, TEXT);
         w.expansion = 0.0;
     }
-    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
+    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT);
     v.widgets.open = v.widgets.active;
     style.spacing.button_padding = Vec2::new(10.0, 4.0);
     style.spacing.interact_size.y = 26.0;
@@ -198,7 +197,7 @@ pub fn status(ui: &mut egui::Ui, color: Color32, text: &str) {
         ui.add_space(10.0);
         let (r, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
         ui.painter().circle_filled(r.center(), 7.0, color);
-        ui.painter().circle_stroke(r.center(), 7.0, Stroke::new(1.0, Color32::from_black_alpha(60)));
+        ui.painter().circle_stroke(r.center(), 7.0, Stroke::new(1.0_f32, Color32::from_black_alpha(60)));
     });
     ui.horizontal_wrapped(|ui| {
         ui.add_space(28.0);

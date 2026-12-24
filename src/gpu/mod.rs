@@ -531,12 +531,6 @@ impl Gpu {
         }
     }
 
-    /// Uploads straight-alpha RGBA8 pixels (premultiplying them) as a sampled texture.
-    pub fn texture(&self, mut rgba: Vec<u8>, w: u32, h: u32) -> wgpu::BindGroup {
-        premultiply(&mut rgba);
-        self.texture_premultiplied(&rgba, w, h)
-    }
-
     /// Uploads RGBA that is already premultiplied (see `premultiply`, done off the main thread
     /// for models).
     pub fn texture_premultiplied(&self, rgba: &[u8], w: u32, h: u32) -> wgpu::BindGroup {

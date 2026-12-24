@@ -28,10 +28,10 @@ fn selector(ui: &mut egui::Ui, label: &str, value: &str) -> egui::Response {
         let (rect, _) = ui.allocate_exact_size(Vec2::new(22.0, 22.0), Sense::hover());
         let p = ui.painter();
         let c = Color32::from_rgb(70, 70, 78);
-        p.line_segment([rect.left_top() + Vec2::new(4.0, 0.0), rect.left_top() + Vec2::new(4.0, 14.0)], Stroke::new(2.5, c));
-        p.line_segment([rect.left_top() + Vec2::new(4.0, 14.0), rect.left_top() + Vec2::new(20.0, 14.0)], Stroke::new(2.5, c));
-        p.line_segment([rect.left_top() + Vec2::new(15.0, 9.0), rect.left_top() + Vec2::new(20.0, 14.0)], Stroke::new(2.5, c));
-        p.line_segment([rect.left_top() + Vec2::new(15.0, 19.0), rect.left_top() + Vec2::new(20.0, 14.0)], Stroke::new(2.5, c));
+        p.line_segment([rect.left_top() + Vec2::new(4.0, 0.0), rect.left_top() + Vec2::new(4.0, 14.0)], Stroke::new(2.5_f32, c));
+        p.line_segment([rect.left_top() + Vec2::new(4.0, 14.0), rect.left_top() + Vec2::new(20.0, 14.0)], Stroke::new(2.5_f32, c));
+        p.line_segment([rect.left_top() + Vec2::new(15.0, 9.0), rect.left_top() + Vec2::new(20.0, 14.0)], Stroke::new(2.5_f32, c));
+        p.line_segment([rect.left_top() + Vec2::new(15.0, 19.0), rect.left_top() + Vec2::new(20.0, 14.0)], Stroke::new(2.5_f32, c));
         ui.label(RichText::new(value).size(20.0).color(Color32::from_rgb(70, 70, 78)));
     });
     r.inner
@@ -525,7 +525,7 @@ pub(crate) fn pink_row(ui: &mut egui::Ui, on: &mut bool, title: &str, sub: &str)
     let fill = if *on { Color32::from_rgb(214, 234, 252) } else { Color32::from_rgb(255, 222, 228) };
     let stroke = if *on { Color32::from_rgb(120, 180, 240) } else { Color32::from_rgb(240, 150, 166) };
     let mut changed = false;
-    egui::Frame::none().fill(fill).stroke(Stroke::new(1.5, stroke)).rounding(8.0).inner_margin(egui::Margin::symmetric(8.0, 4.0)).show(ui, |ui| {
+    egui::Frame::none().fill(fill).stroke(Stroke::new(1.5_f32, stroke)).rounding(8.0).inner_margin(egui::Margin::symmetric(8.0, 4.0)).show(ui, |ui| {
         ui.set_width(w - 18.0);
         ui.horizontal(|ui| {
             let (rect, resp) = ui.allocate_exact_size(Vec2::new(46.0, 24.0), Sense::click());
@@ -556,7 +556,7 @@ pub(crate) fn group_title(ui: &mut egui::Ui, t: &str) {
     ui.add_space(10.0);
     ui.label(RichText::new(tr(t)).size(17.0).color(Color32::from_rgb(110, 110, 118)));
     let r = ui.available_rect_before_wrap();
-    ui.painter().line_segment([Pos2::new(r.left(), r.top()), Pos2::new(r.left() + 260.0, r.top())], Stroke::new(1.0, Color32::from_rgb(220, 220, 226)));
+    ui.painter().line_segment([Pos2::new(r.left(), r.top()), Pos2::new(r.left() + 260.0, r.top())], Stroke::new(1.0_f32, Color32::from_rgb(220, 220, 226)));
     ui.add_space(6.0);
 }
 

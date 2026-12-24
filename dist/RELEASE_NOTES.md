@@ -1,4 +1,10 @@
-## VtubRust 0.5.1: palette fix and stability updates
+## VtubRust 0.5.2: Linux support and virtual camera fixes
+
+### Linux
+- Camera tracking and `rigrsCam` virtual camera support through V4L2/v4l2loopback.
+- Virtual camera FPS defaults to 60 and can be overridden with `RIGRS_VCAM_FPS`.
+- Linux camera mode selection now applies the selected FPS.
+- Fixed virtual-camera and Linux camera installation edge cases.
 
 ### Fixed
 - ArtMesh multiply/screen recoloring now uses the visual HSV/RGB color popup with live model

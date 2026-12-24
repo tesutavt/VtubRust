@@ -80,7 +80,6 @@ impl FaceKind {
 /// Tracking backends (`Settings::track_backend`).
 pub mod backend {
     pub const OPENSEEFACE: u8 = 0;
-    pub const MEDIAPIPE: u8 = 1;
     pub const NVIDIA: u8 = 2;
     pub const PHONE: u8 = 3;
 }

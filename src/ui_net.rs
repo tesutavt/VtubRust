@@ -69,7 +69,6 @@ const LAVENDER: Color32 = Color32::from_rgb(242, 238, 252);
 const SKY: Color32 = Color32::from_rgb(120, 190, 240);
 const VBLUE: Color32 = Color32::from_rgb(10, 132, 240);
 const PINK: Color32 = Color32::from_rgb(222, 92, 120);
-const PINK_SOFT: Color32 = Color32::from_rgb(240, 182, 196);
 const FIELD: Color32 = Color32::from_rgb(238, 243, 252);
 const INK: Color32 = Color32::from_rgb(50, 50, 60);
 const ICON: Color32 = Color32::from_rgb(70, 70, 80);
@@ -118,7 +117,7 @@ fn crown(p: &egui::Painter, c: Pos2, s: f32) {
         Pos2::new(c.x + s * 0.5, c.y - s * 0.3),
         Pos2::new(c.x + s * 0.45, y0),
     ];
-    p.add(egui::Shape::convex_polygon(pts.clone(), Color32::from_rgb(255, 214, 60), Stroke::new(1.5, Color32::from_rgb(214, 160, 30))));
+    p.add(egui::Shape::convex_polygon(pts.clone(), Color32::from_rgb(255, 214, 60), Stroke::new(1.5_f32, Color32::from_rgb(214, 160, 30))));
     let _ = pts;
 }
 
@@ -177,7 +176,7 @@ fn icon_button(ui: &mut egui::Ui, radius: f32, active: bool, tip: &str, draw: im
     p.circle_filled(rect.center() + Vec2::new(0.0, 2.0), radius, Color32::from_black_alpha(50));
     p.circle_filled(rect.center(), radius, if resp.hovered() { lighten(PURPLE, 0.15) } else { PURPLE });
     if active {
-        p.circle_stroke(rect.center(), radius - 2.0, Stroke::new(3.0, Color32::WHITE));
+        p.circle_stroke(rect.center(), radius - 2.0, Stroke::new(3.0_f32, Color32::WHITE));
     }
     draw(p, rect.center(), radius * 1.3);
     resp.on_hover_text(tr(tip))
@@ -216,7 +215,7 @@ fn switch(ui: &mut egui::Ui, on: bool, size: Vec2) -> egui::Response {
     let t = ui.ctx().animate_bool_with_time(resp.id, on, 0.15);
     let p = ui.painter();
     p.rect_filled(rect, size.y * 0.5, Color32::from_rgb(214, 234, 252));
-    p.rect_stroke(rect, size.y * 0.5, Stroke::new(1.5, SKY));
+    p.rect_stroke(rect, size.y * 0.5, Stroke::new(1.5_f32, SKY));
     let x = egui::lerp(rect.left() + size.y * 0.5..=rect.right() - size.y * 0.5, t);
     p.circle_filled(Pos2::new(x, rect.center().y), size.y * 0.4, if on { VBLUE } else { SKY });
     resp
@@ -351,7 +350,7 @@ fn setup_screen(app: &mut App, ctx: &egui::Context) {
                 let secs = s.started.elapsed().as_secs();
                 let r = Rect::from_center_size(c, Vec2::new(150.0, 34.0));
                 p.rect_filled(r, 4.0, Color32::from_rgb(132, 190, 230));
-                p.rect_stroke(r, 4.0, Stroke::new(2.0, Color32::WHITE));
+                p.rect_stroke(r, 4.0, Stroke::new(2.0_f32, Color32::WHITE));
                 p.text(r.center(), Align2::CENTER_CENTER, format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60), FontId::proportional(20.0), Color32::WHITE);
             }
             None => {
@@ -434,7 +433,7 @@ fn setup_body(app: &mut App, ui: &mut egui::Ui) {
         let (r, _) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());
         lock(ui.painter(), r.center(), 28.0, if running { Color32::GRAY } else { ICON });
         let empty = app.settings.net.password.is_empty();
-        let frame = egui::Frame::none().fill(FIELD).rounding(4.0).stroke(Stroke::new(1.5, if empty && !running { RED } else { FIELD })).inner_margin(egui::Margin::symmetric(6.0, 3.0));
+        let frame = egui::Frame::none().fill(FIELD).rounding(4.0).stroke(Stroke::new(1.5_f32, if empty && !running { RED } else { FIELD })).inner_margin(egui::Margin::symmetric(6.0, 3.0));
         frame.show(ui, |ui| {
             ui.set_width(250.0);
             ui.horizontal(|ui| {
@@ -569,7 +568,7 @@ fn guest_list(app: &mut App, ui: &mut egui::Ui) {
                     p.rect_filled(av, 7.0, Color32::from_rgb(250, 226, 236));
                     person(p, av.center(), 24.0, Color32::from_rgb(232, 140, 170));
                     p.circle_filled(av.right_top() + Vec2::new(8.0, 9.0), 5.0, if r.online { GREEN } else { RED });
-                    p.circle_stroke(av.right_top() + Vec2::new(8.0, 9.0), 5.0, Stroke::new(1.0, Color32::WHITE));
+                    p.circle_stroke(av.right_top() + Vec2::new(8.0, 9.0), 5.0, Stroke::new(1.0_f32, Color32::WHITE));
                     p.text(av.right_top() + Vec2::new(16.0, 8.0), Align2::LEFT_CENTER, &r.nick, FontId::proportional(16.0), Color32::WHITE);
                     let ping = match r.ping.filter(|_| r.online) {
                         Some(ms) => format!("{} {:.0} ms", tr("Пинг:"), ms),
@@ -600,7 +599,7 @@ fn guest_list(app: &mut App, ui: &mut egui::Ui) {
                 }
                 None => {
                     ui.painter().rect_filled(rect, 12.0, LAVENDER);
-                    ui.painter().rect_stroke(rect, 12.0, Stroke::new(1.0, Color32::from_rgb(222, 214, 240)));
+                    ui.painter().rect_stroke(rect, 12.0, Stroke::new(1.0_f32, Color32::from_rgb(222, 214, 240)));
                     // "+" is where VTS invites a Steam friend: here it shows how to connect.
                     let show_plus = app.net.is_none() && ((host_mode && slot >= 1) || (!host_mode && slot == 0));
                     if show_plus && plus_button(ui, rect.center(), 15.0, egui::Id::new(("vnet-plus", slot))).clicked() {
@@ -746,7 +745,7 @@ fn control_screen(app: &mut App, ctx: &egui::Context) {
                         crown(ui.painter(), r.center(), 18.0);
                     }
                     let (r, _) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::hover());
-                    ui.painter().circle_stroke(r.center(), 9.0, Stroke::new(1.5, ICON));
+                    ui.painter().circle_stroke(r.center(), 9.0, Stroke::new(1.5_f32, ICON));
                     person(ui.painter(), r.center(), 14.0, ICON);
                     ui.label(RichText::new(&p.nick).size(17.0).color(INK));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -822,15 +821,7 @@ fn ordering_window(ctx: &egui::Context, s: &mut crate::net::Session) {
 // Settings → General, laid out like the matching VTS cards.
 
 use crate::app::Action;
-use crate::ui::{section, status_dot, toggle};
-
-fn status_line(ui: &mut egui::Ui, color: Color32, text: &str) {
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(tr("Статус:")).strong());
-        status_dot(ui, color);
-        ui.label(RichText::new(text).size(15.0));
-    });
-}
+use crate::ui::{section, toggle};
 
 fn phone_running(app: &App) -> bool {
     app.tracker.as_ref().map(|t| t.backend() == backend::PHONE).unwrap_or(false)
@@ -856,23 +847,6 @@ fn scan(app: &mut App, usb: bool) {
 }
 
 use std::sync::{Arc, Mutex};
-
-fn phone_status(app: &App, ui: &mut egui::Ui) {
-    let (col, text) = if phone_running(app) {
-        let rate = app.tracker.as_ref().map(|t| t.rate).unwrap_or(0.0);
-        if rate > 0.5 {
-            (Color32::from_rgb(90, 200, 110), format!("{} {} ({rate:.0} FPS)", tr("Телефон подключён:"), app.settings.phone_ip))
-        } else {
-            (Color32::from_rgb(240, 170, 60), format!("{} {}…", tr("Ожидание данных от"), app.settings.phone_ip))
-        }
-    } else {
-        (Color32::GRAY, tr("Отключено").to_string())
-    };
-    status_line(ui, col, &text);
-    if let (true, Some(e)) = (phone_running(app), &app.tracker_error) {
-        ui.label(RichText::new(e).size(13.0).color(Color32::from_rgb(220, 80, 80)));
-    }
-}
 
 fn input(ui: &mut egui::Ui, text: &mut String, hint: &str, enabled: bool) {
     ui.add_enabled(enabled, egui::TextEdit::singleline(text).hint_text(hint).font(egui::FontId::proportional(17.0)).desired_width(ui.available_width() - 10.0));

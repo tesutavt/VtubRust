@@ -309,7 +309,6 @@ impl App {
             Err(e) => (None, Some(format!("{e:#}"))),
         };
 
-        let mut settings = settings;
         crate::i18n::set_language(&settings.language);
         let mut app = App {
             window,

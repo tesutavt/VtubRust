@@ -323,10 +323,6 @@ impl Receiver {
         self.shared.lock().unwrap().received.map(|t| t.elapsed() < Duration::from_millis(500)).unwrap_or(false)
     }
 
-    pub fn sender(&self) -> Option<std::net::SocketAddr> {
-        self.shared.lock().unwrap().sender
-    }
-
     /// Makes the current hip position the centre of `MocopiBodyPosition*`.
     pub fn recenter(&mut self) {
         self.origin = None;

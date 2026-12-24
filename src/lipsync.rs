@@ -87,10 +87,6 @@ impl Mic {
         self.shared.lock().unwrap().voice
     }
 
-    pub fn raw_level(&self) -> f32 {
-        self.shared.lock().unwrap().raw
-    }
-
     pub fn error(&self) -> Option<String> {
         self.shared.lock().unwrap().error.clone()
     }
