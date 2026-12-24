@@ -27,7 +27,7 @@ pub const CLSID_STR: &str = "{7A1F3C2E-5B4D-4E8A-9C61-2F0B8D3E4A17}";
 
 pub const WIDTH: u32 = 1280;
 pub const HEIGHT: u32 = 720;
-pub const FPS: u32 = 30;
+pub const FPS: u32 = 60;
 /// Shared frame block: 32-byte header + WIDTH*HEIGHT*4 BGRA, top-down.
 pub const MAP_NAME_GLOBAL: PCWSTR = w!("Global\\rigrs_vcam_v1");
 pub const MAP_NAME_LOCAL: PCWSTR = w!("Local\\rigrs_vcam_v1");

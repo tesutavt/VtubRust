@@ -286,7 +286,7 @@ mod imp {
     use v4l::framesize::FrameSizeEnum;
     use v4l::io::traits::CaptureStream;
     use v4l::prelude::*; // Device, MmapStream
-    use v4l::video::Capture;
+    use v4l::video::{capture::Parameters, Capture};
     use v4l::{Format, FourCC};
 
     fn supported(f: &FourCC) -> bool {
@@ -478,6 +478,9 @@ mod imp {
             let fmt = dev
                 .set_format(&Format::new(pick.width, pick.height, pick.fourcc))
                 .context("cannot set camera format")?;
+            let selected_fps = pick.fps.round().clamp(1.0, 240.0) as u32;
+            dev.set_params(&Parameters::with_fps(selected_fps))
+                .with_context(|| format!("cannot set camera FPS to {selected_fps}"))?;
             let (w, h) = (fmt.width as usize, fmt.height as usize);
             if w == 0 || h == 0 {
                 bail!("camera reported an empty frame size");

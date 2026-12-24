@@ -56,7 +56,13 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
     let mut tmp = path.as_os_str().to_os_string();
     tmp.push(".part");
     let tmp = PathBuf::from(tmp);
-    std::fs::write(&tmp, data).and_then(|_| std::fs::rename(&tmp, path)).with_context(|| {
+    std::fs::write(&tmp, data).and_then(|_| {
+        #[cfg(windows)]
+        if path.exists() {
+            std::fs::remove_file(path)?;
+        }
+        std::fs::rename(&tmp, path)
+    }).with_context(|| {
         let _ = std::fs::remove_file(&tmp);
         format!("cannot write {}", path.display())
     })
@@ -360,6 +366,15 @@ mod tests {
     use super::*;
     #[cfg(not(windows))]
     use std::io::Write;
+
+    #[test]
+    fn write_atomic_replaces_existing_file() {
+        let path = std::env::temp_dir().join(format!("rigrs-write-atomic-{}", std::process::id()));
+        std::fs::write(&path, b"old").unwrap();
+        write_atomic(&path, b"new").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        let _ = std::fs::remove_file(path);
+    }
 
     #[cfg(not(windows))]
     fn runtime_member(dir: &str) -> String {

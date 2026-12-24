@@ -307,8 +307,13 @@ mod imp {
                         && got.height == HEIGHT
                         && got.size == want.size =>
                 {
-                    if let Err(e) = dev.set_params(&Parameters::with_fps(60)) {
-                        eprintln!("vcam: failed to set 60 fps: {e}");
+                    let fps = std::env::var("RIGRS_VCAM_FPS")
+                        .ok()
+                        .and_then(|v| v.parse::<u32>().ok())
+                        .filter(|&v| (1..=240).contains(&v))
+                        .unwrap_or(60);
+                    if let Err(e) = dev.set_params(&Parameters::with_fps(fps)) {
+                        eprintln!("vcam: failed to set {fps} fps: {e}");
                     }
                     self.dev = Some(dev);
                     self.eagain = 0;
@@ -425,10 +430,14 @@ pub fn prepare_folder(dir: &std::path::Path) -> Result<()> {
     std::fs::create_dir_all(dir)?;
     let install = "#!/bin/sh\nset -e\n\
 [ \"$(id -u)\" = 0 ] || { echo \"Please run: sudo ./install.sh\"; exit 1; }\n\
-if lsmod | grep -q '^v4l2loopback'; then\n\
-  echo \"v4l2loopback is already loaded (possibly by the OBS virtual camera).\"\n\
-  echo \"If rigrsCam is missing: sudo modprobe -r v4l2loopback && sudo ./install.sh\"\n\
-else\n\
+found=0\n\
+for name in /sys/class/video4linux/video*/name; do\n\
+  [ -f \"$name\" ] && [ \"$(cat \"$name\" 2>/dev/null)\" = \"rigrsCam\" ] && found=1\n\
+done\n\
+if [ \"$found\" = 0 ]; then\n\
+  if lsmod | grep -q '^v4l2loopback'; then\n\
+    modprobe -r v4l2loopback || { echo \"v4l2loopback is busy; close programs using it and retry\"; exit 1; }\n\
+  fi\n\
   modprobe v4l2loopback video_nr=10 card_label=\"rigrsCam\" exclusive_caps=1\n\
 fi\n\
 echo v4l2loopback > /etc/modules-load.d/rigrs-vcam.conf\n\
